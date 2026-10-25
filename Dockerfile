@@ -28,7 +28,9 @@ COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/build ./build
 COPY --from=build --chown=node:node /app/migrations ./migrations
 COPY --from=build --chown=node:node /app/scripts ./scripts
-RUN mkdir -p /data && chown node:node /data
+RUN chmod -R o+rX /app \
+	&& mkdir -p /data \
+	&& chown node:node /data
 
 USER node
 EXPOSE 3000
