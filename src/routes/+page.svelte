@@ -19,7 +19,7 @@
 	};
 	type Course = { id: string; name: string; universityCode: string | null; description: string | null; credits: number | null; chapters: Chapter[] };
 	type Semester = { id: string; name: string; academicYear: string | null; startDate: string; preBlocusStartDate: string | null; preBlocusEndDate: string | null; breakDate: string; examStartDate: string; endDate: string };
-	type PageData = { isAdmin: boolean; semesters: Semester[]; activeSemesterId: string | null; expandedCourseId: string | null; activeSemester: Semester | null; phase: string | null; temporalProgress: number | null; nextPhaseDate: string | null; daysUntilExams: number | null; today: string; courses: Course[] };
+	type PageData = { isAdmin: boolean; semesters: Semester[]; activeSemesterId: string | null; expandedCourseId: string | null; expandedChapterId: string | null; activeSemester: Semester | null; phase: string | null; temporalProgress: number | null; nextPhaseDate: string | null; daysUntilExams: number | null; today: string; courses: Course[] };
 
 	export let data: PageData;
 	export let form: { error?: string; courseError?: boolean; courseName?: string } | null = null;
@@ -29,6 +29,7 @@
 		{ id: 'notes', label: 'Notes', doneLabel: 'Notes prêtes' },
 		{ id: 'study', label: 'Étude', doneLabel: 'Étudié' }
 	];
+	const axisShortLabels: Record<Axis, string> = { seen: 'V', notes: 'N', study: 'É' };
 	const stateLabels: Record<string, string> = { not_started: 'Non commencé', in_progress: 'En cours', done: 'Terminé' };
 	const phaseLabels: Record<string, string> = { upcoming: 'À venir', courses: 'Cours', pre_blocus: 'Pré-blocus', break: 'Blocus', exams: 'Examens', finished: 'Terminé' };
 	const nextPhaseLabels: Record<string, string> = { upcoming: 'début du quadrimestre', courses: 'début du blocus', pre_blocus: 'reprise des cours', break: 'début des examens', exams: 'fin du quadrimestre' };
@@ -57,6 +58,10 @@
 			startedOn: chapter[`${axis.id}StartedOn` as keyof Chapter] as string | null,
 			completedOn: chapter[`${axis.id}CompletedOn` as keyof Chapter] as string | null
 		}));
+	}
+
+	function chapterProgressSummary(chapter: Chapter) {
+		return axisRows(chapter).map((axis) => `${axis.label} : ${stateLabels[axis.status]}`).join(' · ');
 	}
 
 	function confirmDateReset(event: SubmitEvent) {
@@ -244,40 +249,58 @@
 								<p class="empty-inline">Aucun chapitre renseigné.</p>
 							{/if}
 							{#each course.chapters as chapter (chapter.id)}
-								<article class="chapter-card">
-									<div class="chapter-heading"><div><h3>{chapter.title}</h3>{#if chapter.description}<p>{chapter.description}</p>{/if}</div></div>
-									<details class="edit-disclosure chapter-edit-disclosure">
-										<summary>Modifier le chapitre</summary>
-										<form method="POST" action="?/updateChapter" class="form-grid edit-form">
-											<input type="hidden" name="chapterId" value={chapter.id} />
-											<label>Nom du chapitre<input name="title" maxlength="200" value={chapter.title} required /></label>
-											<label class="wide">Description <span class="optional">Facultative</span><input name="description" maxlength="1000" value={chapter.description ?? ''} /></label>
-											<div class="wide"><button type="submit">Enregistrer le chapitre</button></div>
-										</form>
-									</details>
-									<div class="axis-grid">
-										{#each axisRows(chapter) as axis (axis.id)}
-											<form method="POST" action="?/updateChapterAxis" class="axis-form" onsubmit={confirmDateReset}>
+								<details id={`chapter-${chapter.id}`} class="chapter-card" open={data.expandedChapterId === chapter.id}>
+									<summary class="chapter-summary">
+										<span class="chapter-summary-copy">
+											<strong>{chapter.title}</strong>
+											{#if chapter.description}<span>{chapter.description}</span>{/if}
+										</span>
+										<span class="chapter-summary-trailing">
+											<span class="chapter-progress-indicators" role="img" aria-label={chapterProgressSummary(chapter)} title={chapterProgressSummary(chapter)}>
+												{#each axisRows(chapter) as axis (axis.id)}
+													<span class="chapter-progress-indicator" aria-hidden="true">
+														<span class="chapter-status-dot" class:progress={axis.status === 'in_progress'} class:done={axis.status === 'done'}></span>
+														<span>{axisShortLabels[axis.id]}</span>
+													</span>
+												{/each}
+											</span>
+											<span class="chapter-toggle" aria-hidden="true"></span>
+										</span>
+									</summary>
+									<div class="chapter-content">
+										<details class="edit-disclosure chapter-edit-disclosure">
+											<summary>Modifier le chapitre</summary>
+											<form method="POST" action="?/updateChapter" class="form-grid edit-form">
 												<input type="hidden" name="chapterId" value={chapter.id} />
-												<input type="hidden" name="axis" value={axis.id} />
-												<label class="axis-label" for={`${chapter.id}-${axis.id}-state`}>{axis.label}</label>
-												<select id={`${chapter.id}-${axis.id}-state`} name="status" value={axis.status}>
-													<option value="not_started">Non commencé</option>
-													<option value="in_progress">En cours</option>
-													<option value="done">{axis.doneLabel}</option>
-												</select>
-												<div class="date-inputs">
-													<label for={`${chapter.id}-${axis.id}-start`}>Début <input id={`${chapter.id}-${axis.id}-start`} type="date" name="startedOn" max={data.today} value={axis.startedOn ?? ''} /></label>
-													<label for={`${chapter.id}-${axis.id}-end`}>Fin <input id={`${chapter.id}-${axis.id}-end`} type="date" name="completedOn" max={data.today} value={axis.completedOn ?? ''} /></label>
-												</div>
-												<div class="axis-footer"><span class={axis.status === 'done' ? 'state-badge state-done' : axis.status === 'in_progress' ? 'state-badge state-progress' : 'state-badge'}>{axis.status === 'done' ? axis.doneLabel : stateLabels[axis.status]}</span><button class="button small secondary" type="submit">Enregistrer</button></div>
+												<label>Nom du chapitre<input name="title" maxlength="200" value={chapter.title} required /></label>
+												<label class="wide">Description <span class="optional">Facultative</span><input name="description" maxlength="1000" value={chapter.description ?? ''} /></label>
+												<div class="wide"><button type="submit">Enregistrer le chapitre</button></div>
 											</form>
-										{/each}
+										</details>
+										<div class="axis-grid">
+											{#each axisRows(chapter) as axis (axis.id)}
+												<form method="POST" action="?/updateChapterAxis" class="axis-form" onsubmit={confirmDateReset}>
+													<input type="hidden" name="chapterId" value={chapter.id} />
+													<input type="hidden" name="axis" value={axis.id} />
+													<label class="axis-label" for={`${chapter.id}-${axis.id}-state`}>{axis.label}</label>
+													<select id={`${chapter.id}-${axis.id}-state`} name="status" value={axis.status}>
+														<option value="not_started">Non commencé</option>
+														<option value="in_progress">En cours</option>
+														<option value="done">{axis.doneLabel}</option>
+													</select>
+													<div class="date-inputs">
+														<label for={`${chapter.id}-${axis.id}-start`}>Début <input id={`${chapter.id}-${axis.id}-start`} type="date" name="startedOn" max={data.today} value={axis.startedOn ?? ''} /></label>
+														<label for={`${chapter.id}-${axis.id}-end`}>Fin <input id={`${chapter.id}-${axis.id}-end`} type="date" name="completedOn" max={data.today} value={axis.completedOn ?? ''} /></label>
+													</div>
+													<div class="axis-footer"><span class={axis.status === 'done' ? 'state-badge state-done' : axis.status === 'in_progress' ? 'state-badge state-progress' : 'state-badge'}>{axis.status === 'done' ? axis.doneLabel : stateLabels[axis.status]}</span><button class="button small secondary" type="submit">Enregistrer</button></div>
+												</form>
+											{/each}
+										</div>
 									</div>
-								</article>
+								</details>
 							{/each}
 						</div>
-						<form method="POST" action="?/createChapter" class="inline-create chapter-create">
+						<form id={`chapter-create-${course.id}`} method="POST" action="?/createChapter" class="inline-create chapter-create">
 							<input type="hidden" name="courseId" value={course.id} />
 							<label class="sr-only" for={`${course.id}-new-chapter`}>Nom du nouveau chapitre pour {course.name}</label>
 							<input class="chapter-title-input" id={`${course.id}-new-chapter`} name="title" maxlength="200" placeholder="Nom du chapitre" required />

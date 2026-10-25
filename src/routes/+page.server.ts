@@ -47,6 +47,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		semesters: allSemesters,
 		activeSemesterId,
 		expandedCourseId: url.searchParams.get('courseId'),
+		expandedChapterId: url.searchParams.get('chapterId'),
 		activeSemester: activeSemester ?? null,
 		phase: activeSemester ? getSemesterPhase(activeSemester, today) : null,
 		temporalProgress: activeSemester ? semesterTimeProgress(activeSemester, today) : null,
@@ -160,7 +161,7 @@ export const actions: Actions = {
 			description: parsed.data.description,
 			updatedAt: timestamp()
 		}).where(eq(chapters.id, chapter.id)).run();
-		throw redirect(303, `/?courseId=${chapter.courseId}`);
+		throw redirect(303, `/?courseId=${chapter.courseId}&chapterId=${chapter.id}#chapter-${chapter.id}`);
 	},
 
 	createChapter: async ({ request, locals }) => {
@@ -175,8 +176,9 @@ export const actions: Actions = {
 		const next = await db.select({ value: sql<number>`coalesce(max(${chapters.position}), -1) + 1` })
 			.from(chapters).where(eq(chapters.courseId, course.id)).get();
 		const now = timestamp();
+		const chapterId = randomUUID();
 		await db.insert(chapters).values({
-			id: randomUUID(),
+			id: chapterId,
 			courseId: course.id,
 			title: parsed.data.title,
 			description: parsed.data.description,
@@ -184,7 +186,7 @@ export const actions: Actions = {
 			createdAt: now,
 			updatedAt: now
 		}).run();
-		throw redirect(303, `/?courseId=${course.id}`);
+		throw redirect(303, `/?courseId=${course.id}#chapter-create-${course.id}`);
 	},
 
 	updateChapterAxis: async ({ request, locals }) => {
@@ -224,7 +226,7 @@ export const actions: Actions = {
 		const [statusColumn, startedColumn, completedColumn] = columns[axis];
 		sqlite.prepare(`UPDATE chapters SET ${statusColumn} = ?, ${startedColumn} = ?, ${completedColumn} = ?, updated_at = ? WHERE id = ?`)
 			.run(parsed.data.status, dates.startedOn, dates.completedOn, timestamp(), chapter.id);
-		throw redirect(303, `/?courseId=${chapter.courseId}`);
+		throw redirect(303, `/?courseId=${chapter.courseId}&chapterId=${chapter.id}#chapter-${chapter.id}`);
 	},
 
 	logout: async ({ cookies }) => {

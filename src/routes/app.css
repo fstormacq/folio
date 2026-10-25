@@ -191,11 +191,24 @@ progress::-moz-progress-bar { border-radius: 99px; background: var(--accent-acti
 .code-pill { padding: 4px 8px; border-radius: 999px; color: var(--accent-strong); background: var(--accent-soft); font-size: 11px; font-weight: 650; }
 .course-body { padding: 4px 19px 20px; border-top: 1px solid var(--separator); }
 .course-description { max-width: 78ch; margin: 13px 0 0; color: var(--text-secondary); font-size: 13px; white-space: pre-wrap; }
-.chapter-list { display: grid; gap: 12px; padding-top: 14px; }
-.chapter-card { padding: 16px; border: 1px solid var(--separator); border-radius: 13px; background: var(--surface-secondary); }
-.chapter-heading { margin-bottom: 12px; }
-.chapter-heading h3 { font-size: 15px; }
-.chapter-heading p { margin: 4px 0 0; color: var(--text-secondary); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chapter-list { display: grid; gap: 8px; padding-top: 14px; }
+.chapter-card { overflow: clip; padding: 0; border: 1px solid var(--separator); border-radius: 13px; background: var(--surface-secondary); }
+.chapter-summary { display: flex; justify-content: space-between; align-items: center; gap: 14px; min-height: 62px; padding: 10px 14px; cursor: pointer; list-style: none; }
+.chapter-summary::-webkit-details-marker { display: none; }
+.chapter-summary:hover { background: var(--surface); }
+.chapter-summary-copy { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.chapter-summary-copy strong { overflow-wrap: anywhere; font-size: 14px; font-weight: 670; line-height: 1.35; }
+.chapter-summary-copy > span { display: -webkit-box; overflow: hidden; color: var(--text-secondary); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.chapter-summary-trailing { display: flex; align-items: center; gap: 13px; flex: 0 0 auto; }
+.chapter-progress-indicators { display: flex; align-items: center; gap: 7px; }
+.chapter-progress-indicator { display: grid; justify-items: center; gap: 3px; min-width: 18px; color: var(--text-secondary); font-size: 9px; font-weight: 720; line-height: 1; }
+.chapter-status-dot { width: 10px; height: 10px; border: 1px solid var(--control-border); border-radius: 50%; background: var(--surface-tertiary); }
+.chapter-status-dot.progress { border-color: var(--warning); background: var(--warning); }
+.chapter-status-dot.done { border-color: var(--success); background: var(--success); }
+.chapter-toggle { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border: 1px solid var(--separator); border-radius: 50%; color: var(--accent); font-size: 15px; line-height: 1; }
+.chapter-toggle::before { content: "＋"; }
+.chapter-card[open] .chapter-toggle::before { content: "−"; }
+.chapter-content { padding: 5px 14px 14px; border-top: 1px solid var(--separator); }
 .axis-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .axis-form { min-width: 0; padding: 0 0 0 16px; border: 0; border-left: 1px solid var(--separator); background: transparent; }
 .axis-form:first-child { padding-left: 0; border-left: 0; }
@@ -337,7 +350,11 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 	.progress-ring { width: 40px; height: 40px; }
 	.course-toggle { align-self: center; }
 	.course-body { padding: 2px 12px 14px; }
-	.chapter-card { padding: 12px; }
+	.chapter-summary { min-height: 58px; padding: 9px 11px; gap: 8px; }
+	.chapter-summary-copy strong { font-size: 13px; }
+	.chapter-summary-trailing { gap: 8px; }
+	.chapter-progress-indicators { gap: 5px; }
+	.chapter-content { padding: 4px 11px 11px; }
 	.chapter-create { grid-template-columns: 1fr; align-items: stretch; }
 	.chapter-title-input, .chapter-description-input { grid-column: 1; }
 	.chapter-create > button { width: 100%; }
@@ -357,4 +374,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 	.surface, input, select, textarea, .button, .theme-toggle { border: 1px solid ButtonText; }
 	.progress-ring-track { stroke: CanvasText; }
 	.progress-ring-value { stroke: Highlight; }
+	.chapter-status-dot { border-color: CanvasText; background: Canvas; }
+	.chapter-status-dot.progress { border-color: Highlight; border-style: dashed; background: Canvas; }
+	.chapter-status-dot.done { border-color: Highlight; background: Highlight; }
 }
