@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Folio — livre et progression"><title>Folio — livre et progression</title><g fill="none" stroke="#604997" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+<path d="M128 66 C106 48 78 43 44 48 L44 157 C76 152 104 157 128 175 C152 157 180 152 212 157 L212 48 C178 43 150 48 128 66 Z"/>
+<path d="M128 67 V174"/>
+<path d="M65 77 C81 76 96 80 108 87 M65 102 C81 101 96 105 108 112 M148 87 C160 80 175 76 191 77 M148 112 C160 105 175 101 191 102" stroke-width="6" opacity=".65"/>
+</g>
+<g fill="#604997"><circle cx="99" cy="207" r="7"/><circle cx="128" cy="207" r="7"/><circle cx="157" cy="207" r="7" opacity=".28"/></g></svg>

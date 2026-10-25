@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/branding/folio-favicon.svg" />
+		<link rel="icon" href="/branding/favicon.ico" sizes="any" />
+		<link rel="icon" type="image/png" sizes="32x32" href="/branding/favicon-32x32.png" />
+		<link rel="apple-touch-icon" href="/branding/apple-touch-icon.png" />
+		<meta name="theme-color" content="#F5F2FA" />
+		<script>
+			try {
+				const theme = localStorage.getItem('folio-theme');
+				if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+			} catch {}
+		</script>
+		%sveltekit.head%
+	</head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>

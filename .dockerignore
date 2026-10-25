@@ -1,0 +1,13 @@
+.git
+.svelte-kit
+build
+node_modules
+data
+backups
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+README.md
