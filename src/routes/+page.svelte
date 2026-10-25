@@ -41,6 +41,14 @@
 		return { done, total: chapters.length, percent: Math.round((done / chapters.length) * 100) };
 	}
 
+	function overallProgress(axis: Axis) {
+		return progressFor(data.courses.flatMap((course) => course.chapters), axis);
+	}
+
+	function totalChapterCount() {
+		return data.courses.reduce((total, course) => total + course.chapters.length, 0);
+	}
+
 	function nextPhaseLabel(phase: string | null, semester: Semester) {
 		if (phase === 'courses' && semester.preBlocusStartDate && data.today < semester.preBlocusStartDate) return 'début du pré-blocus';
 		return phase ? nextPhaseLabels[phase] : '';
@@ -171,6 +179,31 @@
 					<div class="wide"><button type="submit">Enregistrer</button></div>
 				</form>
 			</details>
+		</section>
+
+		<section class="overall-progress surface" aria-labelledby="overall-progress-title">
+			<div class="overall-progress-heading">
+				<div>
+					<p class="eyebrow">Vue d’ensemble</p>
+					<h2 id="overall-progress-title">Progression générale</h2>
+					<p class="muted">Sur tous les cours de ce quadrimestre</p>
+				</div>
+				<p class="overall-progress-count">{data.courses.length} cours · {totalChapterCount()} chapitres</p>
+			</div>
+			<div class="overall-progress-rings" role="group" aria-label="Progression des chapitres tous cours confondus">
+				{#each axes as axis (axis.id)}
+					{@const progress = overallProgress(axis.id)}
+					<div class="overall-progress-item" role="group" aria-label={progress ? `${axis.label} : ${progress.done} sur ${progress.total} chapitres terminés, ${progress.percent} %` : `${axis.label} : aucun chapitre renseigné`}>
+						<svg class="progress-ring" viewBox="0 0 48 48" aria-hidden="true">
+							<circle class="progress-ring-track" cx="24" cy="24" r="20" />
+							<circle class="progress-ring-value" cx="24" cy="24" r="20" stroke-dashoffset={(100 - (progress?.percent ?? 0)) * 1.2566} />
+							<text x="24" y="27">{progress ? `${progress.percent}%` : '—'}</text>
+						</svg>
+						<span class="progress-ring-label">{axis.id === 'seen' ? 'Vu' : axis.id === 'notes' ? 'Notes' : 'Étudié'}</span>
+						<span class="progress-ring-count">{progress ? `${progress.done}/${progress.total}` : '—'}</span>
+					</div>
+				{/each}
+			</div>
 		</section>
 
 		<div class="section-heading course-section-heading">

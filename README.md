@@ -16,6 +16,18 @@ Le port est publié sur `127.0.0.1` pour un proxy installé sur la machine hôte
 
 La base se trouve dans le volume Docker local `app-data`. `docker compose down` conserve les données ; `docker compose down -v` supprime aussi le volume et toutes les données. Crée une sauvegarde cohérente du volume avant une mise à jour de schéma. Les commandes d’export et de sauvegarde intégrées restent à développer.
 
+## Mise à jour sur TrueNAS
+
+Le script `scripts/update-truenas.sh` récupère la branche `main`, reconstruit le service `app` avec le projet Compose TrueNAS existant, puis affiche son état et ses derniers journaux. Il gère aussi la première exécution si le dossier source n’est pas encore un clone Git : la copie actuelle est renommée en sauvegarde avant le clonage.
+
+Pour chaque mise à jour :
+
+```sh
+sudo /mnt/SSD-storage/Apps/Folio/update-folio.sh
+```
+
+Le compte TrueNAS qui lance `sudo` doit pouvoir cloner le dépôt GitHub par SSH. Le script s’appuie sur le conteneur `ix-folio-app-1`, le projet Compose `ix-folio` et le service `app` de cette installation. Les migrations SQL s’exécutent au démarrage de l’application ; le volume `/data` n’est pas supprimé.
+
 Le premier compte se crée dans l’interface, donc termine cette étape avant d’exposer l’application à d’autres utilisateurs du réseau. Le port local par défaut limite cette exposition initiale.
 
 ## Comptes et données personnelles
@@ -31,7 +43,7 @@ L’initialisation n’utilise aucun jeton de bootstrap, et l’application n’
 - Création web du premier administrateur, connexion et gestion locale des utilisateurs.
 - Création, sélection et modification d’un quadrimestre avec validation des dates, phase actuelle et progression temporelle. Les dates de pré-blocus sont facultatives; elles forment une paire comprise entre le début du quadrimestre et le début du blocus.
 - Création et modification des cours et des chapitres ; modification indépendante des états « vu au cours », « notes prêtes » et « étudié », avec dates.
-- Affichage compact de trois anneaux de progression par cours. Chaque pourcentage compte les chapitres terminés parmi les chapitres renseignés pour cet axe; un état « en cours » ne compte pas comme terminé et un cours vide n’affiche pas de faux 0 %.
+- Affichage compact de trois anneaux de progression par cours et d’une synthèse globale sur tous les chapitres du quadrimestre sélectionné. Chaque pourcentage compte les chapitres terminés parmi les chapitres renseignés pour cet axe; un état « en cours » ne compte pas comme terminé et un cours vide n’affiche pas de faux 0 %.
 - Migrations SQL versionnées, mise à niveau des données de l’ancien compte propriétaire, SQLite sur volume et tests unitaires/intégration.
 - Aucun jeu de démonstration ni donnée fictive injectée.
 
