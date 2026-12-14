@@ -51,7 +51,7 @@ export const actions: Actions = {
 		} catch {
 			return fail(409, { error: 'Impossible de créer ce compte. Vérifie que son nom n’est pas déjà utilisé.' });
 		}
-		throw redirect(303, '/admin/users');
+		return { ok: true, message: 'Compte créé' };
 	},
 
 	setActive: async ({ request, locals }) => {
@@ -71,7 +71,7 @@ export const actions: Actions = {
 		if (result === 'missing') return fail(404, { error: 'Ce compte est introuvable.' });
 		if (result === 'self') return fail(400, { error: 'Tu ne peux pas désactiver ton propre compte.' });
 		if (result === 'last-admin') return fail(400, { error: 'Il faut garder au moins un administrateur actif.' });
-		throw redirect(303, '/admin/users');
+		return { ok: true, message: active ? 'Accès réactivé' : 'Accès désactivé' };
 	},
 
 	setRole: async ({ request, locals }) => {
@@ -89,7 +89,7 @@ export const actions: Actions = {
 		if (result === 'missing') return fail(404, { error: 'Ce compte est introuvable.' });
 		if (result === 'self') return fail(400, { error: 'Tu ne peux pas retirer le rôle admin de ton propre compte.' });
 		if (result === 'last-admin') return fail(400, { error: 'Il faut garder au moins un administrateur actif.' });
-		throw redirect(303, '/admin/users');
+		return { ok: true, message: 'Rôle mis à jour' };
 	},
 
 	resetPassword: async ({ request, locals, cookies }) => {
@@ -106,6 +106,6 @@ export const actions: Actions = {
 		if (target.id === admin.id) {
 			cookies.set(SESSION_COOKIE, createSession(admin.id), sessionCookieOptions());
 		}
-		throw redirect(303, '/admin/users');
+		return { ok: true, message: 'Mot de passe réinitialisé' };
 	}
 };

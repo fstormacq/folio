@@ -16,11 +16,13 @@
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.mjs"
   },
   "dependencies": {
+    "@internationalized/date": "3.12.4",
     "@sveltejs/kit": "2.70.3",
     "better-sqlite3": "13.0.3",
+    "bits-ui": "2.24.1",
     "drizzle-orm": "0.45.4",
-    "zod": "4.6.5",
-    "svelte": "5.57.2"
+    "svelte": "5.57.2",
+    "zod": "4.6.5"
   },
   "devDependencies": {
     "@sveltejs/adapter-node": "5.5.7",

@@ -1,0 +1,13 @@
+{
+	"name": "Folio",
+	"short_name": "Folio",
+	"lang": "fr",
+	"start_url": "/",
+	"display": "standalone",
+	"background_color": "#f4f2f8",
+	"theme_color": "#f4f2f8",
+	"icons": [
+		{ "src": "/branding/folio-favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+		{ "src": "/branding/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+	]
+}

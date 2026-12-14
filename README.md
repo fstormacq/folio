@@ -1,6 +1,6 @@
 # Folio — suivi académique personnel
 
-Application auto-hébergée pour organiser quadrimestres, cours, chapitres et états d’avancement. Folio utilise une interface responsive en français, suit le thème clair/sombre du système et permet de choisir un thème mémorisé. Le logo clair/sombre, les favicons et l’icône tactile de l’application sont copiés dans `static/branding/` depuis le kit `folio-kit-web`. Cette première tranche couvre le premier lancement, les comptes, les quadrimestres, les cours et les chapitres, avec sauvegarde dans SQLite.
+Application auto-hébergée pour organiser quadrimestres, cours, chapitres et états d’avancement. Folio utilise une interface responsive en français, suit automatiquement le mode clair ou sombre de l’appareil. Le logo clair/sombre, les favicons et l’icône tactile de l’application sont copiés dans `static/branding/` depuis le kit `folio-kit-web`. Elle couvre le premier lancement, les comptes, les quadrimestres, les cours, les chapitres, les examens et un plan d’étude automatique, avec sauvegarde dans SQLite.
 
 ## Démarrage
 
@@ -38,18 +38,48 @@ Un compte désactivé ne peut plus se connecter et ses sessions sont invalidées
 
 L’initialisation n’utilise aucun jeton de bootstrap, et l’application n’expose pas de jeton d’API. Comme toute connexion web, l’authentification utilise un cookie de session opaque : seul son hachage est stocké dans SQLite. Le cookie est HttpOnly, SameSite=Lax, expire après 14 jours et est invalidé à la déconnexion. Les mots de passe sont hachés avec `scrypt` et un sel aléatoire ; après cinq échecs de connexion, le compte est verrouillé pendant 15 minutes.
 
-## Périmètre de cette tranche
+## Utilisation
+
+**Navigation.** La page **Aujourd’hui** est l’accueil : compte à rebours du prochain examen, anneaux Vu / Notes / Étudié, plan du jour trié par urgence, section « À rattraper », frise du quadrimestre et cartes de cours. Chaque cours a sa propre page. La page **Quadrimestres** permet d’afficher, modifier, archiver/restaurer et supprimer un quadrimestre (suppression avec confirmation, elle emporte ses cours et chapitres). Un menu de quadrimestre est disponible dans l’en-tête, et une barre d’onglets apparaît sur mobile.
+
+**Chapitres.** Un tap sur une pastille fait avancer l’axe (à faire, en cours, terminé) et enregistre immédiatement, avec les dates renseignées automatiquement. Quand un axe terminé est remis à zéro, un bouton « Annuler » est proposé. Une feuille de détail enregistre les trois axes en une seule validation, et « Tout terminé » clôt les trois axes d’un chapitre. Le mode Sélection permet de marquer plusieurs chapitres comme vus, notes prêtes, étudiés ou tout terminé, de les monter/descendre ou de les supprimer. L’ajout rapide crée un chapitre ; le collage d’une liste en crée un par ligne (100 au maximum).
+
+**Examens et plan automatique.** Chaque cours peut avoir une date et une heure d’examen et un nombre de chapitres prévu (facultatif). Sans date, Folio se replie sur le début de la session et affiche « date estimée ». Seul l’axe Étude est planifié ; un chapitre « en cours » ne compte pas comme étudié. Le calcul est le suivant :
+
+- jours restants : aujourd’hui inclus, jour de l’examen exclu ;
+- % de matière par jour = (restant / total × 100) / jours restants, avec en complément l’équivalent en chapitres par jour ;
+- rythme réel : chapitres étudiés sur les 14 derniers jours, d’où une date de fin projetée ;
+- statut : Dans les temps, À accélérer, Pas encore de rythme, etc.
+
+Si le nombre de chapitres prévu dépasse les chapitres saisis, le plan est signalé comme incomplet.
+
+**Dates.** Sur ordinateur, les champs date ouvrent un calendrier Folio (composants accessibles `bits-ui`, semaine commençant le lundi, jours hors période grisés). Sur téléphone et tablette, le sélecteur natif du système est conservé.
+
+**Application installable.** Un manifeste web permet d’ajouter Folio à l’écran d’accueil. Il n’y a volontairement aucun service worker : aucune donnée authentifiée n’est mise en cache.
+
+## Sécurité
+
+- Toutes les actions serveur vérifient le propriétaire, y compris chaque identifiant d’une action groupée ; si un seul id n’appartient pas au compte, l’action entière est refusée (tout ou rien).
+- Content-Security-Policy avec nonce généré par SvelteKit, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `X-Content-Type-Options: nosniff` et `Cross-Origin-Opener-Policy`.
+- Vérification d’origine CSRF de SvelteKit sur les formulaires.
+- Amélioration progressive : les formulaires fonctionnent sans JavaScript.
+
+## Périmètre
 
 - Création web du premier administrateur, connexion et gestion locale des utilisateurs.
-- Création, sélection et modification d’un quadrimestre avec validation des dates, phase actuelle et progression temporelle. Les dates de pré-blocus sont facultatives; elles forment une paire comprise entre le début du quadrimestre et le début du blocus.
-- Création et modification des cours et des chapitres ; modification indépendante des états « vu au cours », « notes prêtes » et « étudié », avec dates.
-- Affichage compact de trois anneaux de progression par cours et d’une synthèse globale sur tous les chapitres du quadrimestre sélectionné. Chaque pourcentage compte les chapitres terminés parmi les chapitres renseignés pour cet axe; un état « en cours » ne compte pas comme terminé et un cours vide n’affiche pas de faux 0 %.
-- Migrations SQL versionnées, mise à niveau des données de l’ancien compte propriétaire, SQLite sur volume et tests unitaires/intégration.
+- Quadrimestres : création, modification, sélection, archivage/restauration et suppression, avec validation des dates, phase actuelle et progression temporelle. Les dates de pré-blocus sont facultatives; elles forment une paire comprise entre le début du quadrimestre et le début du blocus.
+- Cours : création (y compris en lot), modification, suppression, date/heure d’examen et nombre de chapitres prévu.
+- Chapitres : trois états indépendants (« vu au cours », « notes prêtes », « étudié ») avec dates, actions groupées et ajout en lot.
+- Progression : trois anneaux par cours et synthèse globale. Chaque pourcentage compte les chapitres terminés parmi les chapitres renseignés (ou le nombre prévu s’il est plus grand) pour cet axe; un état « en cours » ne compte pas comme terminé et un cours vide n’affiche pas de faux 0 %.
+- Plan d’étude automatique par cours, calé sur la date d’examen.
+- Migrations SQL versionnées (dont `0004_course_exams.sql`), mise à niveau des données de l’ancien compte propriétaire, SQLite sur volume et tests unitaires/intégration.
 - Aucun jeu de démonstration ni donnée fictive injectée.
+
+Pas encore livré : projets et tâches, calendriers, export/import, sauvegardes intégrées, réordonnancement par glisser-déposer (seulement monter/descendre). Les exclusions restent en vigueur : pas d’IA, de stockage de supports ou d’éditeur documentaire riche.
 
 La demande actuelle de plusieurs utilisateurs remplace ici la proposition initiale des documents de spécification, qui décrivait un propriétaire unique. Les exigences fonctionnelles confirmées restent la structure quadrimestre → cours → chapitres, les trois états indépendants, leurs dates et la persistance.
 
-Valeurs par défaut proposées appliquées : interface française, trois états (`not_started`, `in_progress`, `done`), pourcentages indépendants par axe fondés sur les chapitres terminés renseignés, sessions locales avec `scrypt`, fuseau `Europe/Brussels`, mot de passe d’au moins 8 caractères et verrouillage après cinq tentatives erronées. Les dates de pré-blocus sont facultatives mais doivent être renseignées ensemble; lorsqu’elles existent, la phase « Pré-blocus » est affichée sur cette période. Les crédits restent informatifs. Les fonctionnalités non encore livrées incluent l’archivage et la suppression des quadrimestres, la modification et la suppression des cours, le plan incomplet, les objectifs, les projets et tâches, les calendriers, l’export/import et les sauvegardes intégrées. Les exclusions restent en vigueur : pas d’IA, de stockage de supports ou d’éditeur documentaire riche.
+Valeurs par défaut proposées appliquées : interface française, trois états (`not_started`, `in_progress`, `done`), pourcentages indépendants par axe fondés sur les chapitres terminés renseignés, sessions locales avec `scrypt`, fuseau `Europe/Brussels`, mot de passe d’au moins 8 caractères et verrouillage après cinq tentatives erronées. Les dates de pré-blocus sont facultatives mais doivent être renseignées ensemble; lorsqu’elles existent, la phase « Pré-blocus » est affichée sur cette période. Les crédits restent informatifs.
 
 L’architecture reste un seul service applicatif et une base SQLite locale. Aucun service ou package significatif n’a été ajouté pour la gestion des utilisateurs. Le CSS natif et les migrations SQL explicites sont conservés au lieu d’ajouter Tailwind ou Drizzle Kit ; Drizzle ORM continue de fournir les accès SQL typés.
 
@@ -72,7 +102,7 @@ npm test
 npm run build
 ```
 
-Les tests couvrent les transitions d’états et dates, le hachage de mot de passe, les sessions par compte, les migrations d’une base vierge et d’une base propriétaire existante, les contraintes SQLite et la persistance après fermeture/réouverture. Le build Docker exécute les contrôles et tests avant de construire l’image runtime.
+Les tests couvrent le calcul du plan d’étude (tests unitaires), la vérification du propriétaire des actions (tests d’intégration), les transitions d’états et dates, le hachage de mot de passe, les sessions par compte, les migrations d’une base vierge et d’une base propriétaire existante, les contraintes SQLite et la persistance après fermeture/réouverture. Le build Docker exécute les contrôles et tests avant de construire l’image runtime.
 
 ## Limites de vérification connues
 

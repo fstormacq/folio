@@ -1,0 +1,69 @@
+// Shapes shared between server loaders and components (type-only, safe on the client).
+
+export type Axis = 'seen' | 'notes' | 'study';
+export type ProgressState = 'not_started' | 'in_progress' | 'done';
+export type SemesterPhase = 'upcoming' | 'courses' | 'pre_blocus' | 'break' | 'exams' | 'finished';
+export type PlanStatus = 'empty' | 'done' | 'past' | 'exam_today' | 'on_track' | 'behind' | 'no_pace';
+
+export type AxisProgress = { done: number; inProgress: number; total: number; percent: number | null };
+export type Progress = Record<Axis, AxisProgress>;
+
+export type Semester = {
+	id: string;
+	name: string;
+	academicYear: string | null;
+	startDate: string;
+	preBlocusStartDate: string | null;
+	preBlocusEndDate: string | null;
+	breakDate: string;
+	examStartDate: string;
+	endDate: string;
+	isArchived: boolean;
+};
+
+export type CoursePlan = {
+	examDate: string;
+	examDateIsEstimated: boolean;
+	daysLeft: number;
+	total: number;
+	studied: number;
+	remaining: number;
+	planIncomplete: boolean;
+	percentPerDay: number | null;
+	chaptersPerDay: number | null;
+	recentPace: number;
+	projectedFinish: string | null;
+	status: PlanStatus;
+	notesBacklog: number;
+	studyBacklog: number;
+};
+
+export type CourseSummary = {
+	id: string;
+	name: string;
+	universityCode: string | null;
+	description: string | null;
+	credits: number | null;
+	examDate: string | null;
+	examTime: string | null;
+	expectedChapterCount: number | null;
+	chapterCount: number;
+	progress: Progress;
+	plan: CoursePlan;
+};
+
+export type Chapter = {
+	id: string;
+	title: string;
+	description: string | null;
+	position: number;
+	seenStatus: ProgressState;
+	seenStartedOn: string | null;
+	seenCompletedOn: string | null;
+	notesStatus: ProgressState;
+	notesStartedOn: string | null;
+	notesCompletedOn: string | null;
+	studyStatus: ProgressState;
+	studyStartedOn: string | null;
+	studyCompletedOn: string | null;
+};

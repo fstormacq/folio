@@ -62,32 +62,111 @@ export const passwordResetInput = z.object({
 	password: z.string().min(8, 'Choisis un mot de passe d’au moins 8 caractères.').max(128)
 });
 
-export const courseInput = z.object({
-	semesterId: z.string().uuid(),
-	name: z.string().trim().min(1, 'Le nom du cours est obligatoire.').max(160),
-	universityCode: z.string().trim().max(80).transform((value) => value || null),
-	description: z.string().trim().max(2000).transform((value) => value || null),
-	credits: z.union([z.literal(''), z.string().max(32).regex(/^\d+(\.\d+)?$/)]).transform((value) => (value ? Number(value) : null))
-});
+const optionalText = (max: number) => z.string().trim().max(max).optional().transform((value) => value || null);
+const optionalTime = z
+	.union([z.literal(''), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Utilise une heure valide (HH:MM).')])
+	.optional()
+	.transform((value) => value || null);
+const optionalCount = z
+	.union([z.literal(''), z.string().regex(/^\d{1,3}$/, 'Indique un nombre entier de chapitres.')])
+	.optional()
+	.transform((value) => (value ? Number(value) : null))
+	.refine((value) => value === null || (value >= 1 && value <= 500), 'Le nombre de chapitres prévu doit être compris entre 1 et 500.');
 
-export const courseUpdateInput = courseInput.omit({ semesterId: true }).extend({ courseId: z.string().uuid() });
+const courseFields = {
+	name: z.string().trim().min(1, 'Le nom du cours est obligatoire.').max(160, 'Le nom du cours est trop long.'),
+	universityCode: optionalText(80),
+	description: optionalText(2000),
+	credits: z
+		.union([z.literal(''), z.string().max(32).regex(/^\d+([.,]\d+)?$/, 'Indique des crédits valides.')])
+		.optional()
+		.transform((value) => (value ? Number(value.replace(',', '.')) : null)),
+	examDate: optionalCivilDate.optional().transform((value) => value ?? null),
+	examTime: optionalTime,
+	expectedChapterCount: optionalCount
+};
+
+export const courseInput = z.object({ semesterId: z.string().uuid(), ...courseFields });
+export const courseUpdateInput = z.object({ courseId: z.string().uuid(), ...courseFields });
+
+export const MAX_BULK_LINES = 100;
+
+/** Splits pasted text into clean lines: trims, drops bullets and empty lines. */
+export function splitLines(value: string): string[] {
+	return value
+		.split(/\r?\n/)
+		.map((line) => line.replace(/^\s*(?:[-–—•*·▪◦]\s+)/, '').trim())
+		.filter((line) => line.length > 0);
+}
+
+const linesInput = (max: number, label: string) =>
+	z
+		.string()
+		.max(MAX_BULK_LINES * (max + 2))
+		.transform(splitLines)
+		.refine((lines) => lines.length > 0, `Ajoute au moins un ${label}.`)
+		.refine((lines) => lines.length <= MAX_BULK_LINES, `${MAX_BULK_LINES} lignes maximum à la fois.`)
+		.refine((lines) => lines.every((line) => line.length <= max), `Chaque ${label} doit faire ${max} caractères maximum.`);
+
+export const coursesBulkInput = z.object({ semesterId: z.string().uuid(), names: linesInput(160, 'cours') });
 
 export const chapterInput = z.object({
 	courseId: z.string().uuid(),
 	title: z.string().trim().min(1, 'Le titre du chapitre est obligatoire.').max(200),
-	description: z.string().trim().max(1000).transform((value) => value || null)
+	description: optionalText(1000)
 });
+
+export const chaptersBulkInput = z.object({ courseId: z.string().uuid(), titles: linesInput(200, 'chapitre') });
 
 export const chapterUpdateInput = chapterInput.omit({ courseId: true }).extend({ chapterId: z.string().uuid() });
 
+export const axes = ['seen', 'notes', 'study'] as const;
+export type Axis = (typeof axes)[number];
+
 export const chapterAxisInput = z.object({
 	chapterId: z.string().uuid(),
-	axis: z.enum(['seen', 'notes', 'study']),
+	axis: z.enum(axes),
 	status: z.enum(progressStates),
-	startedOn: optionalCivilDate,
-	completedOn: optionalCivilDate
+	// Absent fields keep the stored dates; an empty string clears them.
+	startedOn: optionalCivilDate.optional(),
+	completedOn: optionalCivilDate.optional()
 });
+
+export const chapterProgressInput = z.object({
+	chapterId: z.string().uuid(),
+	seenStatus: z.enum(progressStates),
+	seenStartedOn: optionalCivilDate,
+	seenCompletedOn: optionalCivilDate,
+	notesStatus: z.enum(progressStates),
+	notesStartedOn: optionalCivilDate,
+	notesCompletedOn: optionalCivilDate,
+	studyStatus: z.enum(progressStates),
+	studyStartedOn: optionalCivilDate,
+	studyCompletedOn: optionalCivilDate
+});
+
+export const idInput = (key: string) => z.object({ [key]: z.string().uuid() });
+
+export const MAX_BULK_IDS = 500;
+export const chapterBulkInput = z.object({
+	chapterIds: z.array(z.string().uuid()).min(1, 'Sélectionne au moins un chapitre.').max(MAX_BULK_IDS),
+	target: z.enum(['seen', 'notes', 'study', 'all'])
+});
+export const chapterBulkDeleteInput = z.object({
+	chapterIds: z.array(z.string().uuid()).min(1, 'Sélectionne au moins un chapitre.').max(MAX_BULK_IDS)
+});
+
+export const chapterMoveInput = z.object({ chapterId: z.string().uuid(), direction: z.enum(['up', 'down']) });
 
 export function formObject(form: FormData): Record<string, string> {
 	return Object.fromEntries([...form.entries()].map(([key, value]) => [key, String(value)]));
 }
+
+/** Like formObject, but keeps every value of the given repeated keys as an array. */
+export function formObjectWithArrays(form: FormData, arrayKeys: string[]): Record<string, string | string[]> {
+	const result: Record<string, string | string[]> = formObject(form);
+	for (const key of arrayKeys) result[key] = form.getAll(key).map(String);
+	return result;
+}
+
+export const issueMessage = (error: { issues: { message: string }[] }) => error.issues[0]?.message ?? 'Vérifie les champs saisis.';

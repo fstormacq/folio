@@ -2,17 +2,19 @@
 <html lang="fr">
 	<head>
 		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<link rel="icon" type="image/svg+xml" href="/branding/folio-favicon.svg" />
 		<link rel="icon" href="/branding/favicon.ico" sizes="any" />
 		<link rel="icon" type="image/png" sizes="32x32" href="/branding/favicon-32x32.png" />
 		<link rel="apple-touch-icon" href="/branding/apple-touch-icon.png" />
-		<meta name="theme-color" content="#F5F2FA" />
-		<script>
-			try {
-				const theme = localStorage.getItem('folio-theme');
-				if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
-			} catch {}
-		</script>
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+		<meta name="apple-mobile-web-app-title" content="Folio" />
+		<meta name="color-scheme" content="light dark" />
+		<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f2f8" />
+		<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f0e13" />
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
