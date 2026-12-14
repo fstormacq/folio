@@ -69,7 +69,7 @@
 </header>
 
 <style>
-	.app-header { position: sticky; z-index: 40; top: 0; border-bottom: 1px solid var(--material-border); background: var(--material); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); padding-top: env(safe-area-inset-top); }
+	.app-header { view-transition-name: app-header; position: sticky; z-index: 40; top: 0; border-bottom: 1px solid var(--material-border); background: var(--material); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); padding-top: env(safe-area-inset-top); }
 	.inner { display: flex; align-items: center; gap: 16px; width: min(1080px, calc(100% - 40px)); min-height: 60px; margin: 0 auto; }
 	.inner :global(.brand-logo-light), .inner :global(.brand-logo-dark) { width: 96px; height: 36px; }
 	.nav { display: flex; gap: 2px; margin-left: 8px; }

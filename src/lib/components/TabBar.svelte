@@ -22,7 +22,7 @@
 <style>
 	.tab-bar { display: none; }
 	@media (max-width: 720px) {
-		.tab-bar { position: fixed; z-index: 40; right: 0; bottom: 0; left: 0; display: flex; justify-content: space-around; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--material-border); background: var(--material); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
+		.tab-bar { view-transition-name: tab-bar; position: fixed; z-index: 40; right: 0; bottom: 0; left: 0; display: flex; justify-content: space-around; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--material-border); background: var(--material); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
 		a { display: grid; flex: 1; justify-items: center; gap: 2px; min-height: 48px; padding-top: 4px; color: var(--text-tertiary); font-size: 10.5px; font-weight: 600; text-decoration: none; }
 		a[aria-current="page"] { color: var(--accent); }
 		svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }

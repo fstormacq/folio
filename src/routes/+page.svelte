@@ -161,7 +161,7 @@
 						<a class="card course-card" href={`/cours/${course.id}`}>
 							<ProgressRings progress={course.progress} size={56} label={course.name} />
 							<span class="course-copy">
-								<strong style={`view-transition-name: course-${course.id}`}>{course.name}</strong>
+								<strong>{course.name}</strong>
 								<span class="caption">
 									{#if course.plan.status === 'empty'}Aucun chapitre
 									{:else}{plural(course.chapterCount, 'chapitre')} · examen {course.plan.examDateIsEstimated ? 'non daté' : formatDayMonth(course.plan.examDate)}{/if}

@@ -69,7 +69,7 @@
 
 	<header class="course-header">
 		<div class="heading">
-			<h1 style={`view-transition-name: course-${course.id}`}>{course.name}</h1>
+			<h1>{course.name}</h1>
 			<p class="meta">
 				{#if course.universityCode}<span class="pill accent">{course.universityCode}</span>{/if}
 				{#if course.credits !== null}<span>{course.credits} crédits</span>{/if}

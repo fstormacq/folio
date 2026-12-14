@@ -198,7 +198,9 @@ input[type="checkbox"] { width: 20px; height: 20px; padding: 0; accent-color: va
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 /* View transitions between pages */
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--duration); animation-timing-function: var(--ease-out); }
+/* Page changes: a short cross-fade of the content only; header and tab bar stay put. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; animation-timing-function: ease; }
+::view-transition-group(app-header), ::view-transition-group(tab-bar) { animation: none; }
 
 @media (max-width: 720px) {
 	:root { --text-large-title: 28px; }
