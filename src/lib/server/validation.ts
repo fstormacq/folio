@@ -56,6 +56,7 @@ export const accountInput = z.object({
 export const userInput = accountInput.extend({ role: z.enum(['admin', 'user']) });
 
 export const userRoleInput = z.object({ userId: z.string().min(1), role: z.enum(['admin', 'user']) });
+export const userDeleteInput = z.object({ userId: z.string().min(1) });
 export const userActiveInput = z.object({ userId: z.string().min(1), active: z.enum(['true', 'false']) });
 export const passwordResetInput = z.object({
 	userId: z.string().min(1),
@@ -88,6 +89,14 @@ const courseFields = {
 
 export const courseInput = z.object({ semesterId: z.string().uuid(), ...courseFields });
 export const courseUpdateInput = z.object({ courseId: z.string().uuid(), ...courseFields });
+
+export const examGradeInput = z.object({
+	courseId: z.string().uuid(),
+	grade: z
+		.union([z.literal(''), z.string().trim().regex(/^\d{1,2}([.,]\d{1,2})?$/, 'Indique une note sur 20, par exemple 13,5.')])
+		.transform((value) => (value ? Number(value.replace(',', '.')) : null))
+		.refine((value) => value === null || (value >= 0 && value <= 20), 'La note doit être comprise entre 0 et 20.')
+});
 
 export const MAX_BULK_LINES = 100;
 

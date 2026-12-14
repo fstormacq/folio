@@ -5,8 +5,8 @@ import type { Actions, PageServerLoad } from './$types';
 import { hashPassword } from '$lib/server/auth/password';
 import { createSession, SESSION_COOKIE, sessionCookieOptions } from '$lib/server/auth/session';
 import { db } from '$lib/server/db';
-import { sessions, users } from '$lib/server/db/schema';
-import { formObject, passwordResetInput, userActiveInput, userInput, userRoleInput } from '$lib/server/validation';
+import { loginAttempts, sessions, users } from '$lib/server/db/schema';
+import { formObject, passwordResetInput, userActiveInput, userDeleteInput, userInput, userRoleInput } from '$lib/server/validation';
 
 function requireAdmin(user: App.Locals['user']) {
 	if (!user) throw redirect(303, '/login');
@@ -72,6 +72,26 @@ export const actions: Actions = {
 		if (result === 'self') return fail(400, { error: 'Tu ne peux pas désactiver ton propre compte.' });
 		if (result === 'last-admin') return fail(400, { error: 'Il faut garder au moins un administrateur actif.' });
 		return { ok: true, message: active ? 'Accès réactivé' : 'Accès désactivé' };
+	},
+
+	deleteUser: async ({ request, locals }) => {
+		const admin = requireAdmin(locals.user);
+		const parsed = userDeleteInput.safeParse(formObject(await request.formData()));
+		if (!parsed.success) return fail(400, { error: 'Demande invalide.' });
+		const result = db.transaction(() => {
+			const target = db.select().from(users).where(eq(users.id, parsed.data.userId)).get();
+			if (!target) return 'missing';
+			if (target.id === admin.id) return 'self';
+			if (target.role === 'admin' && target.isActive && activeAdminCount() <= 1) return 'last-admin';
+			// Semesters, courses, chapters and sessions are removed by ON DELETE CASCADE.
+			db.delete(users).where(eq(users.id, target.id)).run();
+			db.delete(loginAttempts).where(eq(loginAttempts.username, target.username)).run();
+			return 'ok';
+		});
+		if (result === 'missing') return fail(404, { error: 'Ce compte est introuvable.' });
+		if (result === 'self') return fail(400, { error: 'Tu ne peux pas supprimer ton propre compte.' });
+		if (result === 'last-admin') return fail(400, { error: 'Il faut garder au moins un administrateur actif.' });
+		return { ok: true, message: 'Compte supprimé' };
 	},
 
 	setRole: async ({ request, locals }) => {

@@ -227,6 +227,35 @@ describe('actions de A sur ses propres ressources', () => {
 		expect(course.name).not.toBe('Analyse');
 	});
 
+	it('setExamGrade enregistre 13,5 puis efface la note', async () => {
+		const t = await setup();
+		const grade = () => t.db.select().from(t.schema.courses).where(eq(t.schema.courses.id, t.a.courseId)).get()!.examGrade;
+		const saved = await t.call(t.courseActions.setExamGrade, t.a.user, [['courseId', t.a.courseId], ['grade', '13,5']]);
+		expect(saved).toMatchObject({ ok: true, message: 'Note enregistrée' });
+		expect(grade()).toBe(13.5);
+		const cleared = await t.call(t.courseActions.setExamGrade, t.a.user, [['courseId', t.a.courseId], ['grade', '']]);
+		expect(cleared).toMatchObject({ ok: true, message: 'Note effacée' });
+		expect(grade()).toBeNull();
+	});
+
+	it('setExamGrade refuse une note étrangère (404) sans rien modifier', async () => {
+		const t = await setup();
+		const before = t.snapshot();
+		const result = await t.call(t.courseActions.setExamGrade, t.b.user, [['courseId', t.a.courseId], ['grade', '15']]);
+		expect(result.status).toBe(404);
+		expect(t.snapshot()).toBe(before);
+	});
+
+	it('setExamGrade refuse 21 et abc (400)', async () => {
+		const t = await setup();
+		const before = t.snapshot();
+		for (const grade of ['21', 'abc']) {
+			const result = await t.call(t.courseActions.setExamGrade, t.a.user, [['courseId', t.a.courseId], ['grade', grade]]);
+			expect(result.status, grade).toBe(400);
+		}
+		expect(t.snapshot()).toBe(before);
+	});
+
 	it('createCourse crée le cours dans son quadrimestre puis redirige', async () => {
 		const t = await setup();
 		await expect(t.call(t.courseActions.createCourse, t.a.user, [['semesterId', t.a.semesterId], ['name', 'Algèbre']])).rejects.toMatchObject({ status: 303 });

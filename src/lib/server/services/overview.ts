@@ -27,6 +27,7 @@ export function summarizeCourse(course: CourseRow, items: Chapter[], semester: S
 		examDate: course.examDate,
 		examTime: course.examTime,
 		expectedChapterCount: course.expectedChapterCount,
+		examGrade: course.examGrade,
 		chapterCount: items.length,
 		progress: progressOf(items, course.expectedChapterCount),
 		plan: planCourse({ chapters: items, expectedChapterCount: course.expectedChapterCount, examDate: course.examDate, fallbackExamDate: semester.examStartDate }, today)

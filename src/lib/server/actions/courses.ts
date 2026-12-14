@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { db } from '$lib/server/db';
 import { courses } from '$lib/server/db/schema';
 import { ownedCourse, semesterForUser } from '$lib/server/services/ownership';
-import { courseInput, coursesBulkInput, courseUpdateInput, formObject, idInput, issueMessage } from '$lib/server/validation';
+import { courseInput, coursesBulkInput, courseUpdateInput, examGradeInput, formObject, idInput, issueMessage } from '$lib/server/validation';
 import { requireUser, timestamp } from './common';
 
 async function nextPosition(semesterId: string) {
@@ -72,4 +72,14 @@ export const deleteCourse: Action = async (event) => {
 	if (!owned) return fail(404, { error: 'Ce cours est introuvable.' });
 	await db.delete(courses).where(eq(courses.id, owned.course.id)).run();
 	throw redirect(303, '/');
+};
+
+export const setExamGrade: Action = async (event) => {
+	const user = requireUser(event);
+	const parsed = examGradeInput.safeParse(formObject(await event.request.formData()));
+	if (!parsed.success) return fail(400, { error: issueMessage(parsed.error) });
+	const owned = ownedCourse(user.id, parsed.data.courseId);
+	if (!owned) return fail(404, { error: 'Ce cours est introuvable.' });
+	await db.update(courses).set({ examGrade: parsed.data.grade, updatedAt: timestamp() }).where(eq(courses.id, owned.course.id)).run();
+	return { ok: true, message: parsed.data.grade === null ? 'Note effacée' : 'Note enregistrée' };
 };

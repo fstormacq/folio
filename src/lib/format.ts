@@ -14,7 +14,7 @@ export const formatDayMonth = (date: string) => dayMonth.format(utc(date));
 export const formatShortDate = (date: string) => shortDate.format(utc(date));
 export const formatWeekday = (date: string) => weekdayDate.format(utc(date));
 export const formatNumber = (value: number) => decimal.format(value);
-export const formatTime = (time: string | null) => (time ? time.replace(':', ' h ').replace(/ h 00$/, ' h') : '');
+export const formatTime = (time: string | null) => (time ? time.replace(/^0(\d)/, '$1').replace(':', ' h ').replace(/ h 00$/, ' h') : '');
 
 export const daysBetween = (from: string, to: string) => Math.round((utc(to).valueOf() - utc(from).valueOf()) / DAY_MS);
 

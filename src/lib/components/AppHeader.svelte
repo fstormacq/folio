@@ -17,6 +17,7 @@
 	const path = $derived(page.url.pathname);
 	const links = $derived([
 		{ href: '/', label: 'Aujourd’hui', current: path === '/' || path.startsWith('/cours') },
+		{ href: '/examens', label: 'Examens', current: path.startsWith('/examens') },
 		{ href: '/quadrimestres', label: 'Quadrimestres', current: path.startsWith('/quadrimestres') },
 		...(user.isAdmin ? [{ href: '/admin/users', label: 'Comptes', current: path.startsWith('/admin') }] : [])
 	]);

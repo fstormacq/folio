@@ -47,6 +47,7 @@ export type CourseSummary = {
 	examDate: string | null;
 	examTime: string | null;
 	expectedChapterCount: number | null;
+	examGrade: number | null;
 	chapterCount: number;
 	progress: Progress;
 	plan: CoursePlan;

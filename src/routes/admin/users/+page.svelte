@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Sheet from '$lib/components/Sheet.svelte';
+	import ConfirmButton from '$lib/components/ConfirmButton.svelte';
 	import { submit } from '$lib/client/forms';
 	import { formatLongDate, plural } from '$lib/format';
 
@@ -113,6 +114,20 @@
 					<button class="btn small secondary" type="submit">Réinitialiser</button>
 				</form>
 				<p class="group-footer">Toutes les sessions ouvertes de ce compte seront fermées.</p>
+
+				{#if !isSelf}
+					<div class="danger">
+						<ConfirmButton
+							action="?/deleteUser"
+							fields={{ userId: managed.id }}
+							title={`Supprimer le compte ${managed.username} ?`}
+							message="Le compte et toutes ses données (quadrimestres, cours, chapitres, notes) seront définitivement supprimés. Pour seulement bloquer l’accès, désactive plutôt le compte."
+							confirmLabel="Supprimer définitivement"
+							label="Supprimer le compte"
+							buttonClass="btn danger secondary block"
+						/>
+					</div>
+				{/if}
 			</div>
 		</Sheet>
 	{/key}
@@ -163,6 +178,7 @@
 	.switch:disabled { cursor: default; opacity: .5; }
 
 	.password.group > * + * { box-shadow: none; }
+	.danger { margin-top: 4px; }
 	.password { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 6px 6px 4px; }
 	.password input { flex: 1; height: 36px; background: transparent; }
 	.password input:focus { background: var(--surface); }

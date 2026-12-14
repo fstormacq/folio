@@ -40,7 +40,7 @@ async function setup() {
 		import('../../src/lib/server/auth/session')
 	]);
 	closeDatabase = () => sqlite.close();
-	const { users, sessions } = schema;
+	const { users, sessions, semesters, courses, chapters, loginAttempts } = schema;
 	const actions = page.actions;
 
 	const make = async (username: string, role: 'admin' | 'user', isActive = true) => {
@@ -51,11 +51,30 @@ async function setup() {
 	const row = (id: string) => db.select().from(users).where(eq(users.id, id)).get();
 	const sessionCount = (id: string) => db.select().from(sessions).where(eq(sessions.userId, id)).all().length;
 	const cookies = () => ({ set: vi.fn(), get: vi.fn(), delete: vi.fn() });
-	const call = (name: 'createUser' | 'setActive' | 'setRole' | 'resetPassword', user: { id: string; role: string }, fields: Record<string, string>, c = cookies()) => {
+	const call = (name: 'createUser' | 'deleteUser' | 'setActive' | 'setRole' | 'resetPassword', user: { id: string; role: string }, fields: Record<string, string>, c = cookies()) => {
 		const request = new Request('http://localhost/admin/users', { method: 'POST', body: new URLSearchParams(fields) });
 		return actions[name]!({ request, locals: { user }, cookies: c } as never) as Promise<any>;
 	};
-	return { db, users, sessions, make, row, sessionCount, cookies, call, createSession };
+	const seed = (userId: string) => {
+		const now = new Date().toISOString();
+		const semesterId = randomUUID();
+		const courseId = randomUUID();
+		const chapterId = randomUUID();
+		db.insert(semesters).values({ id: semesterId, userId, name: 'S1', startDate: '2026-09-01', breakDate: '2026-12-20', examStartDate: '2027-01-05', endDate: '2027-01-30', createdAt: now, updatedAt: now }).run();
+		db.insert(courses).values({ id: courseId, semesterId, name: 'Cours', createdAt: now, updatedAt: now }).run();
+		db.insert(chapters).values({ id: chapterId, courseId, title: 'Chapitre', createdAt: now, updatedAt: now }).run();
+		createSession(userId);
+		return { semesterId, courseId, chapterId };
+	};
+	const counts = () => ({
+		semesters: db.select().from(semesters).all().length,
+		courses: db.select().from(courses).all().length,
+		chapters: db.select().from(chapters).all().length,
+		sessions: db.select().from(sessions).all().length
+	});
+	const seedAttempt = (username: string) => db.insert(loginAttempts).values({ username, failures: 2 }).run();
+	const attempts = () => db.select().from(loginAttempts).all().map((a) => a.username);
+	return { db, users, sessions, seed, counts, seedAttempt, attempts, make, row, sessionCount, cookies, call, createSession };
 }
 
 describe('administration des comptes', () => {
@@ -155,6 +174,64 @@ describe('administration des comptes', () => {
 			const admin = await t.make('admin', 'admin');
 			const result = await t.call('setActive', admin, { userId: 'inconnu', active: 'true' });
 			expect(result.status).toBe(404);
+		});
+	});
+
+	describe('deleteUser', () => {
+		it('supprime un autre compte avec ses données en cascade et son login_attempts', async () => {
+			const t = await setup();
+			const admin = await t.make('admin', 'admin');
+			const target = await t.make('cible', 'user');
+			const bystander = await t.make('voisin', 'user');
+			t.seed(target.id);
+			t.seed(bystander.id);
+			t.seedAttempt('cible');
+			t.seedAttempt('voisin');
+			expect(t.counts()).toEqual({ semesters: 2, courses: 2, chapters: 2, sessions: 2 });
+			const result = await t.call('deleteUser', admin, { userId: target.id });
+			expect(result).toEqual({ ok: true, message: 'Compte supprimé' });
+			expect(t.row(target.id)).toBeUndefined();
+			expect(t.counts()).toEqual({ semesters: 1, courses: 1, chapters: 1, sessions: 1 });
+			expect(t.sessionCount(target.id)).toBe(0);
+			expect(t.sessionCount(bystander.id)).toBe(1);
+			expect(t.attempts()).toEqual(['voisin']);
+			expect(t.row(bystander.id)).toBeDefined();
+		});
+
+		it('refuse à un admin de se supprimer lui-même (400)', async () => {
+			const t = await setup();
+			const admin = await t.make('admin', 'admin');
+			await t.make('admin2', 'admin');
+			t.seed(admin.id);
+			const result = await t.call('deleteUser', admin, { userId: admin.id });
+			expect(result.status).toBe(400);
+			expect(t.row(admin.id)).toBeDefined();
+			expect(t.counts()).toEqual({ semesters: 1, courses: 1, chapters: 1, sessions: 1 });
+		});
+
+		it('refuse de supprimer le dernier admin actif (400)', async () => {
+			const t = await setup();
+			const actor = await t.make('actor', 'admin');
+			const target = await t.make('cible', 'admin');
+			await t.db.update(t.users).set({ isActive: false }).where(eq(t.users.id, actor.id)).run();
+			const result = await t.call('deleteUser', actor, { userId: target.id });
+			expect(result.status).toBe(400);
+			expect(t.row(target.id)).toBeDefined();
+		});
+
+		it('renvoie 404 pour un compte inconnu', async () => {
+			const t = await setup();
+			const admin = await t.make('admin', 'admin');
+			const result = await t.call('deleteUser', admin, { userId: 'inconnu' });
+			expect(result.status).toBe(404);
+		});
+
+		it('lève 403 pour un non-admin sans rien supprimer', async () => {
+			const t = await setup();
+			const user = await t.make('simple', 'user');
+			const other = await t.make('autre', 'user');
+			await expect(t.call('deleteUser', user, { userId: other.id })).rejects.toMatchObject({ status: 403 });
+			expect(t.row(other.id)).toBeDefined();
 		});
 	});
 

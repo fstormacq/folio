@@ -10,7 +10,7 @@ Prérequis : Docker avec Docker Compose.
 docker compose up -d --build
 ```
 
-Ouvre ensuite `http://localhost:3000`. Au premier lancement, la page de configuration crée le premier compte, qui reçoit le rôle administrateur. Aucun fichier `.env`, jeton de bootstrap ou secret à générer n’est nécessaire. L’administrateur peut créer des comptes, choisir leur rôle, les désactiver ou réinitialiser leur mot de passe depuis **Comptes**.
+Ouvre ensuite `http://localhost:3000`. Au premier lancement, la page de configuration crée le premier compte, qui reçoit le rôle administrateur. Aucun fichier `.env`, jeton de bootstrap ou secret à générer n’est nécessaire. L’administrateur peut créer des comptes, choisir leur rôle, les désactiver, réinitialiser leur mot de passe ou les supprimer (avec toutes leurs données) depuis **Comptes**.
 
 Le port est publié sur `127.0.0.1` pour un proxy installé sur la machine hôte. Pour utiliser une origine HTTPS derrière ce proxy, définis `ORIGIN=https://suivi.example.net` dans `.env` ou dans l’environnement avant de lancer Compose ; le cookie de session sera alors marqué `Secure`. Le fuseau par défaut est `Europe/Brussels` et peut être remplacé par `APP_TIMEZONE`.
 
@@ -52,6 +52,8 @@ L’initialisation n’utilise aucun jeton de bootstrap, et l’application n’
 - statut : Dans les temps, À accélérer, Pas encore de rythme, etc.
 
 Si le nombre de chapitres prévu dépasse les chapitres saisis, le plan est signalé comme incomplet.
+
+**Examens.** L’onglet Examens rassemble la session : message adapté à la situation, crédits validés, moyenne pondérée par les crédits, examens passés et à venir, jours de révision entre deux examens et chapitres restants. La note sur 20 se saisit directement dans la liste ; un examen est réussi à partir de 10/20 (migration `0005_exam_grades.sql`).
 
 **Dates.** Sur ordinateur, les champs date ouvrent un calendrier Folio (composants accessibles `bits-ui`, semaine commençant le lundi, jours hors période grisés). Sur téléphone et tablette, le sélecteur natif du système est conservé.
 

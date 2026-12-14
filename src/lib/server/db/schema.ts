@@ -59,6 +59,7 @@ export const courses = sqliteTable(
 		examDate: text('exam_date'),
 		examTime: text('exam_time'),
 		expectedChapterCount: integer('expected_chapter_count'),
+		examGrade: real('exam_grade'),
 		createdAt: text('created_at').notNull(),
 		updatedAt: text('updated_at').notNull()
 	},
