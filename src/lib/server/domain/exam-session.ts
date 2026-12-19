@@ -2,7 +2,7 @@
  * Exam session overview. Pure: `today` is passed in, no hidden clock.
  * Belgian grading: a course is passed (its credits acquired) at PASS_GRADE/20 or more.
  */
-import { daysBetween } from './study-plan';
+import { daysBetween, type PlanStatus } from './study-plan';
 
 export const PASS_GRADE = 10;
 
@@ -18,6 +18,8 @@ export type ExamCourse = {
 	/** Share of the material studied, 0–100, null when the course has no chapters. */
 	studyPercent: number | null;
 	chaptersRemaining: number;
+	/** Study-plan status of the course (pace), when known. */
+	planStatus?: PlanStatus;
 };
 
 export type SessionExam = ExamCourse & {

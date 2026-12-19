@@ -172,6 +172,7 @@ const checkbox = z.literal('on').optional().transform((value) => value === 'on')
 
 export const aiSettingsInput = z.object({
 	enabled: checkbox,
+	keepAlive: z.enum(['0', '1m', '5m', '30m']).optional().default('1m'),
 	sessionMessagesEnabled: checkbox,
 	courseAnalysisEnabled: checkbox,
 	// Empty: the default model (AI_MODEL).
@@ -180,6 +181,7 @@ export const aiSettingsInput = z.object({
 });
 export const aiPullInput = z.object({ name: aiModelName.min(1, 'Indique le nom du modèle.') });
 export const aiTestInput = z.object({ feature: z.enum(['sessionMessages', 'courseAnalysis']) });
+export const aiUnloadInput = z.object({ name: aiModelName });
 
 export function formObject(form: FormData): Record<string, string> {
 	return Object.fromEntries([...form.entries()].map(([key, value]) => [key, String(value)]));

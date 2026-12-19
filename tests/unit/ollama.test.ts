@@ -100,6 +100,28 @@ describe('client Ollama : chatJson', () => {
 		expect(await chatJson(options())).toBeNull();
 	});
 
+	it('redemande une fois quand la réponse est invalide', async () => {
+		const fetchMock = vi.fn().mockResolvedValueOnce(chat('pas du json')).mockResolvedValueOnce(chat({ title: 'ok' }));
+		vi.stubGlobal('fetch', fetchMock);
+		const { chatJson } = await load();
+		expect(await chatJson(options())).toEqual({ title: 'ok' });
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
+	it('abandonne après deux réponses invalides, sans redemander sur une erreur serveur', async () => {
+		const invalid = vi.fn().mockResolvedValue(chat({ wrong: true }));
+		vi.stubGlobal('fetch', invalid);
+		let client = await load();
+		expect(await client.chatJson(options())).toBeNull();
+		expect(invalid).toHaveBeenCalledTimes(2);
+
+		const serverError = vi.fn().mockResolvedValue(json({}, { ok: false, status: 404 }));
+		vi.stubGlobal('fetch', serverError);
+		client = await load();
+		expect(await client.chatJson(options())).toBeNull();
+		expect(serverError).toHaveBeenCalledTimes(1);
+	});
+
 	it('mutualise deux appels simultanés avec la même dedupeKey', async () => {
 		const fetchMock = vi.fn(async () => chat({ title: 'un' }));
 		vi.stubGlobal('fetch', fetchMock);

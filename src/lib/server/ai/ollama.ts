@@ -70,6 +70,8 @@ export type ChatJsonOptions<T> = {
 	dedupeKey?: string;
 	/** Called right before the request starts; returning false skips it (outdated job). */
 	stillWanted?: () => boolean;
+	/** How long Ollama keeps the model in RAM after the answer ('0' unloads it at once). */
+	keepAlive?: string;
 	timeoutMs?: number;
 };
 
@@ -88,10 +90,24 @@ export function chatJson<T>(options: ChatJsonOptions<T>): Promise<T | null> {
 	return promise;
 }
 
+/** Attempts per generation: a reply that fails validation (bad JSON, off-style text) is asked again once. */
+const ATTEMPTS = 2;
+
 async function runChat<T>(options: ChatJsonOptions<T>): Promise<T | null> {
 	const base = ollamaUrl();
 	if (!base) return null;
 	if (options.stillWanted && !options.stillWanted()) return null;
+	for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+		const result = await chatOnce(base, options);
+		if (result.kind === 'ok') return result.value;
+		if (result.kind === 'unavailable') return null;
+	}
+	return null;
+}
+
+type ChatResult<T> = { kind: 'ok'; value: T } | { kind: 'invalid' } | { kind: 'unavailable' };
+
+async function chatOnce<T>(base: string, options: ChatJsonOptions<T>): Promise<ChatResult<T>> {
 	try {
 		const response = await fetch(`${base}/api/chat`, {
 			method: 'POST',
@@ -101,24 +117,73 @@ async function runChat<T>(options: ChatJsonOptions<T>): Promise<T | null> {
 				model: options.model,
 				stream: false,
 				format: z.toJSONSchema(options.schema),
-				keep_alive: '10m',
+				keep_alive: options.keepAlive ?? '1m',
 				// Short texts: reasoning models would spend the whole token budget thinking.
 				think: false,
-				options: { temperature: 0.7, num_predict: options.maxTokens ?? 300 },
+				// Low temperature: the model rewords given facts, it should not get creative with them.
+				options: { temperature: 0.4, num_predict: options.maxTokens ?? 300 },
 				messages: [
 					{ role: 'system', content: options.system },
 					{ role: 'user', content: options.prompt }
 				]
 			})
 		});
-		if (!response.ok) return null;
+		// Server errors (unknown model, Ollama down) are not worth a retry.
+		if (!response.ok) return { kind: 'unavailable' };
 		const envelope = chatResponse.safeParse(await response.json());
-		if (!envelope.success) return null;
+		if (!envelope.success) return { kind: 'invalid' };
 		const parsed = options.schema.safeParse(JSON.parse(envelope.data.message.content));
-		return parsed.success ? parsed.data : null;
+		return parsed.success ? { kind: 'ok', value: parsed.data } : { kind: 'invalid' };
+	} catch (error) {
+		return error instanceof SyntaxError ? { kind: 'invalid' } : { kind: 'unavailable' };
+	}
+}
+
+const psResponse = z.object({
+	models: z.array(z.object({ name: z.string(), size: z.number().optional(), size_vram: z.number().optional(), expires_at: z.string().optional() })).default([])
+});
+
+export type LoadedModel = { name: string; size: number; expiresAt: string | null };
+
+/** Models currently loaded in RAM, or null when Ollama is unreachable. */
+export async function loadedModels(): Promise<LoadedModel[] | null> {
+	const base = ollamaUrl();
+	if (!base) return null;
+	try {
+		const response = await fetch(`${base}/api/ps`, { signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
+		if (!response.ok) return null;
+		const parsed = psResponse.safeParse(await response.json());
+		if (!parsed.success) return null;
+		return parsed.data.models.map((model) => ({ name: model.name, size: model.size ?? model.size_vram ?? 0, expiresAt: model.expires_at ?? null }));
 	} catch {
 		return null;
 	}
+}
+
+/** Unloads a model from RAM right away. */
+export async function unloadModel(name: string): Promise<boolean> {
+	const base = ollamaUrl();
+	if (!base) return false;
+	try {
+		const response = await fetch(`${base}/api/generate`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			signal: AbortSignal.timeout(10_000),
+			body: JSON.stringify({ model: name, keep_alive: 0 })
+		});
+		return response.ok;
+	} catch {
+		return false;
+	}
+}
+
+/** Ollama names without a tag mean ":latest": "gemma3" and "gemma3:latest" are the same model. */
+export function sameModel(a: string, b: string): boolean {
+	const normalize = (name: string) => {
+		const value = name.trim().toLowerCase();
+		return value.includes(':') ? value : `${value}:latest`;
+	};
+	return normalize(a) === normalize(b);
 }
 
 export async function ping(): Promise<boolean> {

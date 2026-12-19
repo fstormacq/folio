@@ -115,6 +115,16 @@ describe('administration IA : autres actions', () => {
 		const result = await t.call('pullModel', t.admin, { name: 'bad name!' });
 		expect(result.status).toBe(400);
 	});
+	it('pullModel refuse un modèle déjà installé, avec ou sans tag', async () => {
+		const t = await setup();
+		for (const name of ['m1', 'M1:latest']) {
+			const result = await t.call('pullModel', t.admin, { name });
+			expect(result.status).toBe(409);
+			expect(result.data.error).toContain('déjà installé');
+		}
+		expect(t.fetchMock.mock.calls.some(([url]: [string]) => String(url).endsWith('/api/pull'))).toBe(false);
+	});
+
 
 	it('vide le cache', async () => {
 		const t = await setup();

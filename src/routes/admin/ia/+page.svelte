@@ -13,15 +13,19 @@
 		{ key: 'courseAnalysis', label: 'Analyse des cours', hint: 'Résumé de l’avancement et prochaine étape, sur la page de chaque cours.' }
 	];
 	const suggestions = ['qwen2.5:3b', 'gemma3:4b', 'llama3.2:3b'];
+	const keepAliveLabels = { '0': 'Aussitôt', '1m': '1 min', '5m': '5 min', '30m': '30 min' } as const;
+	const timeFormat = new Intl.DateTimeFormat('fr-BE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 	const sizeFormat = new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 1 });
 	const size = (bytes: number) => (bytes >= 1e9 ? `${sizeFormat.format(bytes / 1e9)} Go` : `${sizeFormat.format(bytes / 1e6)} Mo`);
-	const installed = (name: string | null) => name !== null && data.models.some((model) => model.name === name);
+	const normalize = (name: string) => (name.trim().toLowerCase().includes(':') ? name.trim().toLowerCase() : `${name.trim().toLowerCase()}:latest`);
+	const installed = (name: string | null) => name !== null && name.trim() !== '' && data.models.some((model) => normalize(model.name) === normalize(name));
 
 	const status = $derived(!data.configured ? 'Non configurée sur ce serveur' : data.reachable ? `Ollama connecté, ${plural(data.models.length, 'modèle')}` : 'Ollama injoignable');
 	const pullPercent = $derived(data.pull?.total ? Math.round(((data.pull.completed ?? 0) / data.pull.total) * 100) : null);
 
 	let pullName = $state('');
+	const pullBlocked = $derived(installed(pullName) ? 'Déjà installé' : null);
 	let testing = $state<Feature | null>(null);
 
 	/** Submits the enclosing form as soon as a control changes: no "Save" button for settings. */
@@ -80,6 +84,19 @@
 			</div>
 			<p class="group-footer">Désactivée, Folio affiche ses messages habituels. Le modèle tourne sur ce serveur : aucune donnée ne quitte ton réseau.</p>
 
+			<h2 class="group-title">Mémoire</h2>
+			<div class="group">
+				<div class="setting">
+					<span class="setting-label" id="keep-alive-label">Libérer la RAM après</span>
+					<div class="segmented compact" role="radiogroup" aria-labelledby="keep-alive-label">
+						{#each Object.entries(keepAliveLabels) as [value, label] (value)}
+							<label><input type="radio" name="keepAlive" {value} checked={data.settings.keepAlive === value} onchange={autoSubmit} /><span>{label}</span></label>
+						{/each}
+					</div>
+				</div>
+			</div>
+			<p class="group-footer">Durée pendant laquelle le modèle reste chargé après un texte. Plus courte, elle libère la RAM plus vite ; le prochain texte prend alors quelques secondes de plus.</p>
+
 			{#each features as feature (feature.key)}
 				{@const current = data.settings[feature.key]}
 				<h2 class="group-title">{feature.label}</h2>
@@ -113,6 +130,21 @@
 			{/each}
 		</form>
 
+		{#if data.loaded.length}
+			<h2 class="group-title">En mémoire maintenant</h2>
+			<div class="settings">
+				<div class="group">
+					{#each data.loaded as model (model.name)}
+						<form method="POST" action="?/unloadModel" class="setting" use:enhance={submit()}>
+							<input type="hidden" name="name" value={model.name} />
+							<span class="setting-label">{model.name}<span class="meta"> · {size(model.size)}{model.expiresAt ? `, libéré vers ${timeFormat.format(new Date(model.expiresAt))}` : ''}</span></span>
+							<button class="btn small secondary" type="submit">Libérer</button>
+						</form>
+					{/each}
+				</div>
+			</div>
+		{/if}
+
 		<h2 class="group-title">Modèles installés</h2>
 		<div class="settings">
 			<div class="group">
@@ -127,7 +159,7 @@
 				<form method="POST" action="?/pullModel" class="setting pull" use:enhance={submit({ onSuccess: () => (pullName = '') })}>
 					<label class="sr-only" for="pull-name">Nom du modèle à télécharger</label>
 					<input id="pull-name" name="name" bind:value={pullName} placeholder="Nom du modèle, par ex. qwen2.5:3b" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200" required />
-					<button class="btn small" type="submit" disabled={!pullName.trim() || data.pull?.status === 'running' || !data.reachable}>Télécharger</button>
+					<button class="btn small" type="submit" disabled={!pullName.trim() || pullBlocked !== null || data.pull?.status === 'running' || !data.reachable}>{pullBlocked ?? 'Télécharger'}</button>
 				</form>
 			</div>
 			{#if data.pull}
@@ -144,7 +176,7 @@
 			{/if}
 			<p class="group-footer">
 				Suggestions :
-				{#each suggestions as name, index (name)}<button type="button" class="link" onclick={() => (pullName = name)}>{name}</button>{index < suggestions.length - 1 ? ', ' : ''}{/each}.
+				{#each suggestions as name, index (name)}<button type="button" class="link" onclick={() => (pullName = name)}>{name}</button>{installed(name) ? ' (installé)' : ''}{index < suggestions.length - 1 ? ', ' : ''}{/each}.
 				Un modèle de 3 à 4 milliards de paramètres occupe 2 à 3 Go et tourne sans carte graphique.
 			</p>
 		</div>
@@ -175,7 +207,7 @@
 	.dimmed .setting[inert] { opacity: .45; }
 	.secondary { color: var(--text-secondary); }
 	select { max-width: 60%; height: 34px; }
-	.model .meta { color: var(--text-secondary); font-size: var(--text-footnote); }
+	.meta { color: var(--text-secondary); font-size: var(--text-footnote); }
 	.pull input { flex: 1; height: 34px; background: transparent; }
 	.pull-status { display: grid; gap: 6px; margin: 8px 14px 0; font-size: var(--text-footnote); }
 	.meter { display: block; height: 6px; overflow: hidden; border-radius: 99px; background: var(--fill); }

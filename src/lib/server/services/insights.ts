@@ -9,9 +9,9 @@ import { db } from '$lib/server/db';
 import { aiInsights } from '$lib/server/db/schema';
 import { chatJson, ollamaUrl } from '$lib/server/ai/ollama';
 import { courseFacts, courseOutput, coursePrompt, inputHash, sessionFacts, sessionOutput, sessionPrompt, sessionRefs } from '$lib/server/ai/prompts';
-import { activeModel, type AiFeature } from './ai-settings';
+import { activeModel, getAiSettings, type AiFeature } from './ai-settings';
 import type { ExamSession } from '$lib/server/domain/exam-session';
-import type { CourseInsight, CourseSummary, SessionInsight } from '$lib/types';
+import type { Chapter, CourseInsight, CourseSummary, SessionInsight } from '$lib/types';
 
 export type { CourseInsight, SessionInsight };
 
@@ -68,6 +68,7 @@ function insight<Out, T>(options: {
 		maxTokens: options.prompt.maxTokens,
 		schema: options.output,
 		dedupeKey: hash,
+		keepAlive: getAiSettings().keepAlive,
 		stillWanted: () => latest.get(subject) === hash
 	}).then((output) => {
 		if (!output) return null;
@@ -109,9 +110,9 @@ export function sessionInsight(userId: string, semesterId: string, session: Exam
 	});
 }
 
-export function courseInsight(userId: string, course: CourseSummary, today: string): Insight<CourseInsight> {
+export function courseInsight(userId: string, course: CourseSummary, today: string, chapters: Chapter[] = []): Insight<CourseInsight> {
 	if (course.plan.status === 'empty') return null;
-	const facts = courseFacts(course, today);
+	const facts = courseFacts(course, today, chapters);
 	return insight({
 		feature: 'courseAnalysis',
 		kind: 'course',

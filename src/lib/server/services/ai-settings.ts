@@ -7,8 +7,13 @@ export type AiFeature = 'sessionMessages' | 'courseAnalysis';
 export const aiFeatures: AiFeature[] = ['sessionMessages', 'courseAnalysis'];
 
 const featureSettings = z.object({ enabled: z.boolean().default(true), model: z.string().min(1).max(200).nullable().default(null) });
+/** How long a model stays in RAM after a generation. */
+export const keepAliveChoices = ['0', '1m', '5m', '30m'] as const;
+export type KeepAlive = (typeof keepAliveChoices)[number];
+
 const storedSettings = z.object({
 	enabled: z.boolean().default(false),
+	keepAlive: z.enum(keepAliveChoices).default('1m'),
 	sessionMessages: featureSettings.default({ enabled: true, model: null }),
 	courseAnalysis: featureSettings.default({ enabled: true, model: null })
 });
@@ -33,7 +38,7 @@ export function getAiSettings(): AiSettings {
 	return cached;
 }
 
-export function saveAiSettings(settings: AiSettings) {
+export function saveAiSettings(settings: z.input<typeof storedSettings>) {
 	const valueJson = JSON.stringify(storedSettings.parse(settings));
 	const updatedAt = new Date().toISOString();
 	db.insert(appSettings).values({ key: KEY, valueJson, updatedAt })

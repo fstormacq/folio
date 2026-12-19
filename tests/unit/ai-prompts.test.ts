@@ -18,8 +18,8 @@ const fullSession = () => examSession([
 	course('nodate')
 ], TODAY);
 
-function summary(chapters: Parameters<typeof planCourse>[0]['chapters'], examGrade: number | null = null): CourseSummary {
-	const plan = planCourse({ chapters, expectedChapterCount: null, examDate: '2027-01-20', fallbackExamDate: '2027-01-20' }, TODAY);
+function summary(chapters: Parameters<typeof planCourse>[0]['chapters'], examGrade: number | null = null, today = TODAY): CourseSummary {
+	const plan = planCourse({ chapters, expectedChapterCount: null, examDate: '2027-01-20', fallbackExamDate: '2027-01-20' }, today);
 	const progress = (done: number) => ({ done, inProgress: 0, total: chapters.length, percent: 0 });
 	return {
 		id: 'c1', name: 'Chimie', universityCode: null, description: null, credits: 6, examDate: '2027-01-20', examTime: null,
@@ -33,15 +33,24 @@ describe('prompts IA : faits de session', () => {
 		const facts = sessionFacts(fullSession(), TODAY);
 		expect(facts.a_venir.map((e) => e.ref)).toEqual(['E1', 'E2']);
 		expect(facts.a_venir.map((e) => e.cours)).toEqual(['Cours u1', 'Cours u2']);
-		expect(facts.a_venir[0]).toMatchObject({ statut: 'à venir', jours_restants: 4, pourcent_etudie: 40, chapitres_restants: 3 });
+		expect(facts.a_venir[0].constats.join(' ')).toContain('40 % de la matière étudiée, 3 chapitres encore à étudier');
 	});
 
-	it('place l’examen raté dans passes avec son statut et sa note', () => {
-		const facts = sessionFacts(fullSession(), TODAY);
-		const failed = facts.passes.find((e) => e.cours === 'Cours ko');
-		expect(failed).toMatchObject({ statut: 'raté, à repasser', note_sur_20: 7 });
-		expect(facts.passes.find((e) => e.cours === 'Cours ok')).toMatchObject({ statut: 'réussi', note_sur_20: 14 });
-		expect(facts.sans_date).toHaveLength(1);
+	it('met les réussites, les échecs et leurs notes dans le bilan', () => {
+		const bilan = sessionFacts(fullSession(), TODAY).bilan.join(' ');
+		expect(bilan).toContain('Examens réussis : Cours ok (14/20)');
+		expect(bilan).toContain('Examens à repasser : Cours ko (7/20)');
+		expect(bilan).toContain('Date pas encore fixée pour : Cours nodate');
+		expect(bilan).toContain('Moyenne actuelle');
+	});
+
+	it('fixe le message principal selon l’état de la session', () => {
+		expect(sessionFacts(fullSession(), TODAY).message).toMatch(/^Tu as déjà réussi Cours ok\. Cours ko se repassera : ce n’est qu’une étape\. Prochain objectif : Cours u1 dans 4 jours/);
+		const done = examSession([course('a', { examDate: '2027-01-02', examGrade: 15 }), course('b', { examDate: '2027-01-04', examGrade: 12 })], TODAY);
+		expect(sessionFacts(done, TODAY).message).toContain('tu as tout réussi');
+		expect(sessionFacts(done, TODAY).bilan).toContain('Aucun examen raté jusqu’ici.');
+		const waiting = examSession([course('a', { examDate: '2027-01-02' })], TODAY);
+		expect(sessionFacts(waiting, TODAY).message).toBe('Tes examens sont passés : souffle un peu en attendant tes résultats.');
 	});
 
 	it('associe les refs aux identifiants de cours', () => {
@@ -49,14 +58,22 @@ describe('prompts IA : faits de session', () => {
 		expect([...refs.entries()]).toEqual([['E1', 'u1'], ['E2', 'u2']]);
 	});
 
-	it('omet les champs optionnels absents', () => {
-		const facts = sessionFacts(examSession([course('u', { examDate: '2027-01-12', credits: null })], TODAY), TODAY);
-		expect(facts).not.toHaveProperty('moyenne_sur_20');
-		expect(facts.a_venir[0]).not.toHaveProperty('credits');
-		expect(facts.a_venir[0]).not.toHaveProperty('note_sur_20');
-		expect(facts.a_venir[0]).not.toHaveProperty('pourcent_etudie');
-		expect(facts.a_venir[0]).not.toHaveProperty('chapitres_restants');
-		expect(sessionFacts(fullSession(), TODAY)).toHaveProperty('moyenne_sur_20');
+	it('ne parle pas de moyenne sans note, et signale une session pas commencée', () => {
+		const bilan = sessionFacts(examSession([course('u', { examDate: '2027-01-12', credits: null })], TODAY), TODAY).bilan.join(' ');
+		expect(bilan).not.toContain('Moyenne');
+		expect(bilan).toContain('la session n’a pas encore commencé');
+	});
+
+	it('demande de réviser, pas d’étudier, un cours entièrement étudié', () => {
+		const facts = sessionFacts(examSession([course('fini', { examDate: '2027-01-12', studyPercent: 100, chaptersRemaining: 0, planStatus: 'done' })], TODAY), TODAY);
+		expect(facts.a_venir[0].constats).toContain('Toute la matière est déjà étudiée.');
+		expect(facts.a_venir[0].conseil).toMatch(/^Tout est étudié : consacre ce temps aux révisions/);
+	});
+
+	it('ne parle pas de rythme pour un cours dont l’étude n’a pas commencé', () => {
+		const facts = sessionFacts(examSession([course('zero', { examDate: '2027-01-12', studyPercent: 0, chaptersRemaining: 6, planStatus: 'no_pace' })], TODAY), TODAY);
+		expect(facts.a_venir[0].constats.join(' ')).toContain('Étude pas encore commencée');
+		expect(facts.a_venir[0].conseil).not.toMatch(/rythme/);
 	});
 });
 
@@ -82,28 +99,51 @@ describe('prompts IA : budget de tokens', () => {
 });
 
 describe('prompts IA : faits de cours', () => {
-	it('contient le libellé de situation et les arriérés quand ils existent', () => {
-		const chapters = [
-			{ seenStatus: 'done', notesStatus: 'not_started', studyStatus: 'not_started', studyCompletedOn: null },
-			{ seenStatus: 'done', notesStatus: 'done', studyStatus: 'not_started', studyCompletedOn: null }
-		] as Parameters<typeof planCourse>[0]['chapters'];
-		const built = summary(chapters);
-		const facts = courseFacts(built, TODAY);
-		expect(facts.situation).toEqual(expect.any(String));
-		expect(facts.cours).toBe('Chimie');
-		expect(facts.chapitres_vus_sans_notes).toBe(built.plan.notesBacklog);
-		expect(facts.chapitres_vus_pas_encore_etudies).toBe(built.plan.studyBacklog);
+	type Snap = Parameters<typeof planCourse>[0]['chapters'][number];
+	const ch = (study: 'done' | 'in_progress' | 'not_started', completedOn: string | null = null, seen = 'done', notes = 'done'): Snap =>
+		({ seenStatus: seen, notesStatus: notes, studyStatus: study, studyCompletedOn: study === 'done' ? completedOn ?? '2027-01-05' : null });
+	const titled = (statuses: Snap[]) => statuses.map((c, index) => ({ title: `Chapitre ${index + 1}`, position: index, studyStatus: c.studyStatus as 'done' | 'in_progress' | 'not_started' }));
+
+	it('demande de réviser quand tous les chapitres sont étudiés', () => {
+		const chapters = [ch('done'), ch('done'), ch('done')];
+		const facts = courseFacts(summary(chapters), TODAY, titled(chapters));
+		expect(facts.constats).toContain('Les 3 chapitres sont tous déjà étudiés.');
+		expect(facts.conseil).toMatch(/^Tout est étudié : passe aux révisions/);
+		expect(facts.conseil).not.toContain('Chapitre');
 	});
 
-	it('omet les arriérés à 0 et la note absente', () => {
-		const chapters = [
-			{ seenStatus: 'not_started', notesStatus: 'not_started', studyStatus: 'not_started', studyCompletedOn: null }
-		] as Parameters<typeof planCourse>[0]['chapters'];
+	it('ne parle pas de rythme quand rien n’est étudié et cite le premier chapitre', () => {
+		const chapters = [ch('not_started'), ch('not_started')];
+		const facts = courseFacts(summary(chapters), TODAY, titled(chapters));
+		expect(facts.constats[1]).toBe('Aucun chapitre n’est encore étudié (0 sur 2).');
+		expect(facts.constats.join(' ')).not.toMatch(/derniers jours/);
+		expect(facts.conseil).not.toMatch(/rythme/);
+		expect(facts.conseil).toContain('Ton prochain chapitre : « Chapitre 1 »');
+	});
+
+	it('préfère le chapitre déjà commencé comme prochaine étape', () => {
+		const chapters = [ch('done'), ch('not_started'), ch('in_progress')];
+		const facts = courseFacts(summary(chapters), TODAY, titled(chapters));
+		expect(facts.conseil).toContain('« Chapitre 3 », que tu as déjà commencé');
+	});
+
+	it('signale l’absence d’étude récente au lieu d’un bon rythme', () => {
+		const chapters = [ch('done', '2026-11-01'), ch('not_started'), ch('not_started')];
 		const facts = courseFacts(summary(chapters), TODAY);
-		expect(facts).not.toHaveProperty('chapitres_vus_sans_notes');
-		expect(facts).not.toHaveProperty('chapitres_vus_pas_encore_etudies');
-		expect(facts).not.toHaveProperty('note_examen_sur_20');
-		expect(courseFacts(summary(chapters, 12), TODAY).note_examen_sur_20).toBe(12);
+		expect(facts.constats).toContain('Aucun chapitre étudié ces 14 derniers jours.');
+		expect(facts.conseil).toMatch(/^Aujourd’hui, étudie un chapitre/);
+	});
+
+	it('mentionne les notes manquantes', () => {
+		const chapters = [ch('done'), ch('not_started', null, 'done', 'not_started')];
+		expect(courseFacts(summary(chapters), TODAY).constats.join(' ')).toContain('1 chapitre vu en cours n’a pas encore de notes prêtes.');
+	});
+
+	it('félicite après un examen réussi sans proposer d’étudier', () => {
+		const chapters = [ch('done')];
+		const facts = courseFacts(summary(chapters, 12, '2027-01-25'), '2027-01-25');
+		expect(facts.constats).toContain('Résultat : 12/20, l’examen est réussi.');
+		expect(facts.conseil).toMatch(/^Bravo/);
 	});
 });
 
@@ -115,6 +155,7 @@ describe('garde-fou de style', () => {
 		expect(courseOutput.safeParse({ ...ok, summary: 'L’étudiant·e est en retard.' }).success).toBe(false);
 		expect(courseOutput.safeParse({ ...ok, summary: "L'étudiante avance bien." }).success).toBe(false);
 		expect(courseOutput.safeParse({ ...ok, nextStep: 'Ouvre Folio chaque soir.' }).success).toBe(false);
+		expect(courseOutput.safeParse({ ...ok, summary: 'Vous avez tout étudié.' }).success).toBe(false);
 		expect(sessionOutput.safeParse({ title: 'Courage', body: 'Tu y es presque.', exams: [{ ref: 'E1', line: 'Cet étudiant doit réviser.' }] }).success).toBe(false);
 	});
 });

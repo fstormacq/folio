@@ -1,58 +1,193 @@
 /**
  * Prompts for the local model. Pure: facts in, strings out.
- * The model only rewords facts computed by the domain code; it never computes numbers itself.
+ *
+ * Small models (3B) misread raw numbers: they praise a "good pace" on a course never started,
+ * or suggest studying a chapter already studied. So the code states the exact progress in plain
+ * French ("constats", always true) and picks the advice to give ("conseil"); the model only
+ * rewords them.
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import type { ExamSession, SessionExam } from '$lib/server/domain/exam-session';
-import type { CourseSummary, PlanStatus } from '$lib/types';
+import { PASS_GRADE, type ExamSession, type SessionExam } from '$lib/server/domain/exam-session';
+import type { Chapter, CourseSummary } from '$lib/types';
 
 /** Bump when prompts or schemas change: every cached text is then regenerated. */
-export const PROMPT_VERSION = 2;
+export const PROMPT_VERSION = 5;
 
-const round1 = (value: number) => Math.round(value * 10) / 10;
+const numberFormat = new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 1 });
+const dateFormat = new Intl.DateTimeFormat('fr-BE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const num = (value: number) => numberFormat.format(value);
+const day = (iso: string) => dateFormat.format(new Date(`${iso}T00:00:00Z`));
+const plural = (count: number, one: string, many = `${one}s`) => `${num(count)} ${count === 1 ? one : many}`;
+const grade = (value: number) => `${num(value)}/20`;
+const agree = (count: number, word: string) => (count > 1 ? `${word}s` : word);
 
-const examStates: Record<SessionExam['state'], string> = {
-	unscheduled: 'date pas encore fixée',
-	upcoming: 'à venir',
-	today: 'aujourd’hui',
-	awaiting_result: 'passé, résultat attendu',
-	passed: 'réussi',
-	failed: 'raté, à repasser'
-};
+/** "environ 2 chapitres par jour" or, below one a day, "environ un chapitre tous les 3 jours". */
+function perDay(chapters: number): string {
+	if (chapters >= 0.95) return `environ ${plural(Math.round(chapters * 10) / 10, 'chapitre')} par jour`;
+	return `environ un chapitre tous les ${Math.max(2, Math.round(1 / chapters))} jours`;
+}
 
-const planStates: Record<PlanStatus, string> = {
-	empty: 'aucun chapitre encodé',
-	done: 'toute la matière est étudiée',
-	past: 'examen passé',
-	exam_today: 'examen aujourd’hui',
-	on_track: 'dans les temps au rythme actuel',
-	behind: 'en retard au rythme actuel',
-	no_pace: 'pas encore de rythme mesuré'
-};
+function inDays(days: number, date: string): string {
+	if (days === 0) return 'aujourd’hui';
+	if (days === 1) return `demain (${day(date)})`;
+	return `dans ${plural(days, 'jour')} (${day(date)})`;
+}
+
+/* ---------- Course analysis ---------- */
+
+export type CourseFacts = ReturnType<typeof courseFacts>;
+
+type ChapterRef = Pick<Chapter, 'title' | 'position' | 'studyStatus'>;
+
+/** The chapter to study next: one already in progress, else the first not studied. */
+function nextChapter(chapters: ChapterRef[]): ChapterRef | null {
+	const ordered = [...chapters].sort((a, b) => a.position - b.position);
+	return ordered.find((chapter) => chapter.studyStatus === 'in_progress') ?? ordered.find((chapter) => chapter.studyStatus !== 'done') ?? null;
+}
+
+export function courseFacts(course: CourseSummary, today: string, chapters: ChapterRef[] = []) {
+	const { plan } = course;
+	const constats: string[] = [];
+	let conseil: string;
+	const seen = course.progress.seen.done;
+	const recent = Math.round(plan.recentPace * 14);
+	const next = nextChapter(chapters);
+	const nextHint = next ? ` Ton prochain chapitre : « ${next.title} »${next.studyStatus === 'in_progress' ? ', que tu as déjà commencé' : ''}.` : '';
+
+	if (plan.status === 'past' || plan.daysLeft < 0) {
+		constats.push('L’examen de ce cours est passé.');
+		if (course.examGrade === null) {
+			constats.push('Le résultat n’est pas encore connu.');
+			conseil = 'Souffle un peu en attendant ton résultat : il n’y a rien à étudier pour ce cours maintenant.';
+		} else if (course.examGrade >= PASS_GRADE) {
+			constats.push(`Résultat : ${grade(course.examGrade)}, l’examen est réussi.`);
+			conseil = 'Bravo pour cette réussite : ce cours est derrière toi, profite-en.';
+		} else {
+			constats.push(`Résultat : ${grade(course.examGrade)}, l’examen est à repasser.`);
+			conseil = 'Ce n’est qu’une étape : tu pourras repasser ce cours. Commence par repérer les points à retravailler.';
+		}
+		return { aujourdhui: today, cours: course.name, constats, conseil };
+	}
+
+	constats.push(`L’examen est ${inDays(plan.daysLeft, plan.examDate)}${plan.examDateIsEstimated ? ' (date estimée : elle n’est pas encore fixée)' : ''}.`);
+
+	if (plan.daysLeft === 0) {
+		constats.push(plan.remaining === 0 ? 'Toute la matière est étudiée.' : `${plural(plan.studied, 'chapitre')} ${agree(plan.studied, 'étudié')} sur ${plan.total}.`);
+		conseil = 'Fais confiance au travail déjà fourni et relis calmement l’essentiel, sans attaquer de nouveau chapitre.';
+	} else if (plan.remaining === 0) {
+		constats.push(`Les ${plan.total} chapitres sont tous déjà étudiés.`);
+		conseil = 'Tout est étudié : passe aux révisions (relis tes notes, refais des exercices ou d’anciens examens, revois les points difficiles).';
+	} else if (plan.studied === 0) {
+		constats.push(`Aucun chapitre n’est encore étudié (0 sur ${plan.total}).`);
+		if (seen > 0) constats.push(`${plural(seen, 'chapitre')} déjà ${agree(seen, 'vu')} en cours.`);
+		if (plan.chaptersPerDay !== null) constats.push(`Pour tout couvrir avant l’examen, il faudrait ${perDay(plan.chaptersPerDay)}.`);
+		conseil = `Commence l’étude dès aujourd’hui par un premier chapitre.${nextHint}`;
+	} else {
+		constats.push(`${plural(plan.studied, 'chapitre')} ${agree(plan.studied, 'étudié')} sur ${plan.total}, il en reste ${plan.remaining} à étudier.`);
+		if (recent === 0) {
+			constats.push('Aucun chapitre étudié ces 14 derniers jours.');
+			if (plan.chaptersPerDay !== null) constats.push(`Pour finir avant l’examen, il faudrait ${perDay(plan.chaptersPerDay)}.`);
+			conseil = next ? `Aujourd’hui, étudie ton prochain chapitre, « ${next.title} » : un seul suffit pour relancer la machine, inutile de culpabiliser.` : 'Aujourd’hui, étudie un chapitre : un seul suffit pour relancer la machine, inutile de culpabiliser.';
+		} else if (plan.status === 'on_track') {
+			constats.push(`${plural(recent, 'chapitre')} ${agree(recent, 'étudié')} ces 14 derniers jours : à ce rythme, tout sera étudié avant l’examen${plan.projectedFinish ? ` (vers ${day(plan.projectedFinish)})` : ''}.`);
+			conseil = `Garde ce rythme et réserve les derniers jours avant l’examen aux révisions.${nextHint}`;
+		} else {
+			constats.push(`${plural(recent, 'chapitre')} ${agree(recent, 'étudié')} ces 14 derniers jours : à ce rythme, la matière ne sera pas finie avant l’examen${plan.projectedFinish ? ` (fin estimée ${day(plan.projectedFinish)})` : ''}.`);
+			if (plan.chaptersPerDay !== null) constats.push(`Pour finir à temps, il faudrait ${perDay(plan.chaptersPerDay)}.`);
+			conseil = `Accélère un peu, sans culpabiliser : vise ${plan.chaptersPerDay !== null ? perDay(plan.chaptersPerDay) : 'un chapitre de plus par jour'}.${nextHint}`;
+		}
+	}
+	if (plan.remaining > 0 && plan.notesBacklog > 0) {
+		constats.push(`${plural(plan.notesBacklog, 'chapitre')} ${agree(plan.notesBacklog, 'vu')} en cours n’${plan.notesBacklog > 1 ? 'ont' : 'a'} pas encore de notes prêtes.`);
+	}
+	if (plan.planIncomplete) constats.push('Tous les chapitres prévus ne sont pas encore encodés.');
+	return { aujourdhui: today, cours: course.name, constats, conseil };
+}
+
+/* ---------- Exam session ---------- */
+
+function examConstats(exam: SessionExam): { constats: string[]; conseil: string } {
+	const constats = [`Examen ${inDays(exam.daysLeft ?? 0, exam.examDate!)}.`];
+	if (exam.state === 'today') return { constats, conseil: 'Bonne chance : fais confiance au travail que tu as fourni.' };
+	const percent = exam.studyPercent === null ? null : Math.round(exam.studyPercent);
+	const remaining = plural(exam.chaptersRemaining, 'chapitre');
+	let conseil: string;
+	if (percent === null) {
+		constats.push('Aucun chapitre encodé pour ce cours.');
+		conseil = 'Encode les chapitres de ce cours pour pouvoir planifier ton étude.';
+	} else if (exam.chaptersRemaining === 0) {
+		constats.push('Toute la matière est déjà étudiée.');
+		conseil = 'Tout est étudié : consacre ce temps aux révisions (relis tes notes, refais des exercices).';
+	} else if (percent === 0) {
+		constats.push(`Étude pas encore commencée : ${remaining} à étudier.`);
+		conseil = 'Commence par un premier chapitre dès que possible.';
+	} else {
+		constats.push(`${percent} % de la matière étudiée, ${remaining} encore à étudier.`);
+		if (exam.planStatus === 'behind') {
+			constats.push('Au rythme actuel, la matière ne sera pas finie à temps.');
+			conseil = `Il te reste ${remaining} à étudier : accélère un peu sur ce cours.`;
+		} else if (exam.planStatus === 'on_track') {
+			constats.push('Au rythme actuel, la matière sera finie à temps.');
+			conseil = `Garde ce rythme pour finir les ${remaining} restants.`;
+		} else {
+			constats.push('Aucun chapitre de ce cours étudié ces 14 derniers jours.');
+			conseil = `Remets-toi à ce cours avec un chapitre aujourd’hui : il t’en reste ${num(exam.chaptersRemaining)} à étudier.`;
+		}
+	}
+	if (exam.revisionDays !== null && exam.revisionDays > 0) constats.push(`${plural(exam.revisionDays, 'jour')} de travail juste avant cet examen.`);
+	if (exam.revisionDays === 0) constats.push('Aucun jour de travail juste avant cet examen : il suit directement le précédent.');
+	return { constats, conseil };
+}
 
 export type SessionFacts = ReturnType<typeof sessionFacts>;
 
 /** Facts about the whole session. Upcoming exams get a short ref (E1, E2…) the model echoes back. */
 export function sessionFacts(session: ExamSession, today: string) {
-	const describe = (exam: SessionExam) => ({
-		cours: exam.name,
-		statut: examStates[exam.state],
-		...(exam.credits !== null ? { credits: exam.credits } : {}),
-		...(exam.examDate ? { date: exam.examDate } : {}),
-		...(exam.daysLeft !== null && exam.daysLeft >= 0 ? { jours_restants: exam.daysLeft } : {}),
-		...(exam.examGrade !== null ? { note_sur_20: exam.examGrade } : {}),
-		...(exam.studyPercent !== null && exam.examGrade === null ? { pourcent_etudie: Math.round(exam.studyPercent) } : {}),
-		...(exam.examGrade === null && exam.chaptersRemaining > 0 ? { chapitres_restants: exam.chaptersRemaining } : {}),
-		...(exam.revisionDays !== null ? { jours_de_revision_avant: exam.revisionDays } : {})
-	});
+	const all = [...session.exams, ...session.unscheduled];
+	const passed = all.filter((exam) => exam.state === 'passed');
+	const failed = all.filter((exam) => exam.state === 'failed');
+	const awaiting = all.filter((exam) => exam.state === 'awaiting_result');
+	const list = (exams: SessionExam[]) => exams.map((exam) => (exam.examGrade === null ? exam.name : `${exam.name} (${grade(exam.examGrade)})`)).join(', ');
+	const bilan: string[] = [];
+
+	if (passed.length) bilan.push(`Examens réussis : ${list(passed)}.`);
+	if (passed.length && !failed.length) bilan.push('Aucun examen raté jusqu’ici.');
+	if (failed.length) bilan.push(`Examens à repasser : ${list(failed)}.`);
+	if (awaiting.length) bilan.push(`Résultat attendu pour : ${list(awaiting)}.`);
+	if (!passed.length && !failed.length && !awaiting.length) bilan.push('Aucun examen passé pour l’instant : la session n’a pas encore commencé.');
+	if (session.credits.total > 0 && (passed.length || failed.length)) bilan.push(`Crédits validés : ${num(session.credits.acquired)} sur ${num(session.credits.total)}.`);
+	if (session.average !== null) bilan.push(`Moyenne actuelle : ${grade(Math.round(session.average * 10) / 10)}.`);
+	if (session.upcoming.length) bilan.push(`Examens encore à passer : ${session.upcoming.length}. Le prochain : ${session.upcoming[0].name}.`);
+	else if (!awaiting.length && !session.unscheduled.length) bilan.push('Plus aucun examen à passer : la session est terminée.');
+	if (session.unscheduled.length) bilan.push(`Date pas encore fixée pour : ${list(session.unscheduled)}.`);
+
+	const next = session.upcoming[0];
+	const nextWhen = next ? `${next.name} ${inDays(next.daysLeft ?? 0, next.examDate!)}` : '';
+	// The main message is already written to the student: the model may reword it or copy it as is.
+	let message: string;
+	if (!session.upcoming.length && !awaiting.length && !session.unscheduled.length && (passed.length || failed.length)) {
+		message = failed.length
+			? `Ta session est terminée avec ${num(session.credits.acquired)} crédits validés. ${failed.map((exam) => exam.name).join(', ')} se repassera en seconde session : ce n’est qu’une étape.`
+			: 'Ta session est terminée et tu as tout réussi : bravo, tu peux souffler.';
+	} else if (!session.upcoming.length && awaiting.length) {
+		message = 'Tes examens sont passés : souffle un peu en attendant tes résultats.';
+	} else if (!passed.length && !failed.length && !awaiting.length) {
+		message = next
+			? `Ta session commence bientôt : ${session.upcoming.length} examen${session.upcoming.length > 1 ? 's' : ''} t’attend${session.upcoming.length > 1 ? 'ent' : ''}, le premier est ${nextWhen}. Avance sereinement, un cours à la fois.`
+			: 'Fixe les dates de tes examens pour organiser ta session.';
+	} else {
+		const done = passed.length ? `Tu as déjà réussi ${passed.map((exam) => exam.name).join(', ')}.` : 'Tu as déjà passé une partie de ta session.';
+		const support = failed.length ? ` ${failed.map((exam) => exam.name).join(', ')} se repassera : ce n’est qu’une étape.` : '';
+		message = `${done}${support}${next ? ` Prochain objectif : ${nextWhen}.` : ''}`;
+	}
+
 	return {
 		aujourdhui: today,
-		a_venir: session.upcoming.map((exam, index) => ({ ref: `E${index + 1}`, ...describe(exam) })),
-		passes: session.past.map(describe),
-		sans_date: session.unscheduled.map(describe),
-		credits: { total: session.credits.total, valides: session.credits.acquired, rates: session.credits.failed, en_attente: session.credits.pending },
-		...(session.average !== null ? { moyenne_sur_20: round1(session.average) } : {})
+		bilan,
+		message,
+		titre: session.message.title,
+		a_venir: session.upcoming.map((exam, index) => ({ ref: `E${index + 1}`, cours: exam.name, ...examConstats(exam) }))
 	};
 }
 
@@ -61,44 +196,23 @@ export function sessionRefs(session: ExamSession): Map<string, string> {
 	return new Map(session.upcoming.map((exam, index) => [`E${index + 1}`, exam.id]));
 }
 
-export type CourseFacts = ReturnType<typeof courseFacts>;
-
-export function courseFacts(course: CourseSummary, today: string) {
-	const { plan, progress } = course;
-	return {
-		aujourdhui: today,
-		cours: course.name,
-		...(course.credits !== null ? { credits: course.credits } : {}),
-		date_examen: plan.examDate,
-		...(plan.examDateIsEstimated ? { date_examen_estimee: true } : {}),
-		jours_d_etude_restants: plan.daysLeft,
-		chapitres: { total: plan.total, vus_en_cours: progress.seen.done, notes_pretes: progress.notes.done, etudies: plan.studied, restant_a_etudier: plan.remaining },
-		...(plan.planIncomplete ? { tous_les_chapitres_ne_sont_pas_encore_encodes: true } : {}),
-		rythme_recent_chapitres_par_jour: round1(plan.recentPace),
-		...(plan.chaptersPerDay !== null ? { rythme_necessaire_chapitres_par_jour: round1(plan.chaptersPerDay) } : {}),
-		...(plan.projectedFinish ? { fin_estimee_au_rythme_actuel: plan.projectedFinish } : {}),
-		situation: planStates[plan.status],
-		...(plan.notesBacklog > 0 ? { chapitres_vus_sans_notes: plan.notesBacklog } : {}),
-		...(plan.studyBacklog > 0 ? { chapitres_vus_pas_encore_etudies: plan.studyBacklog } : {}),
-		...(course.examGrade !== null ? { note_examen_sur_20: course.examGrade } : {})
-	};
-}
+/* ---------- Prompts and output schemas ---------- */
 
 const STYLE = [
-	'Tu es un coach d’étude bienveillant qui parle directement à un·e étudiant·e universitaire en Belgique (examens notés sur 20, réussite à 10/20).',
+	'Tu es un coach d’étude bienveillant qui parle directement à un·e étudiant·e universitaire en Belgique (examens sur 20, réussite à 10/20).',
 	'Écris en français et adresse-toi TOUJOURS directement à la personne en la tutoyant (« tu as étudié… », « ton examen… »).',
-	'N’écris jamais à la troisième personne : pas de « l’étudiant », « l’étudiante », « il », « elle ». Ne mentionne jamais d’application, de site ni de nom de logiciel.',
-	'Ton chaleureux, sincère et concret, sans emphase ni emojis.',
-	'Utilise UNIQUEMENT les faits et chiffres fournis : n’invente aucun chiffre, aucune date, aucune durée en heures, aucun cours, et ne fais pas de calculs.',
-	'Ne cite aucun chapitre par son numéro ou son titre : tu ne les connais pas.',
-	'Ne minimise jamais un échec et ne culpabilise pas ; pas de conseils médicaux.',
+	'Jamais de vouvoiement (« vous »), jamais de « nous », jamais de troisième personne (« l’étudiant », « il », « elle ») ; ne mentionne aucune application.',
+	'Ta seule tâche : reformuler les faits et le conseil fournis. N’ajoute RIEN qui n’y figure pas : aucun chiffre, aucune date, aucune durée, aucun chapitre, aucune difficulté, aucun congé.',
+	'Ton chaleureux, sincère et concret, sans emphase ni emojis. Ne minimise jamais un échec et ne culpabilise pas.',
 	'Réponds uniquement avec l’objet JSON demandé.'
 ].join(' ');
 
-// Small models sometimes slip back to the third person or name the app: such texts are rejected
+// Small models sometimes slip back to the third person, to "vous" or "nous", or name the app: such texts are rejected
 // (the page then keeps its rule-based message) rather than shown.
-const OFF_STYLE = /\bfolio\b|\bl['’]\s?étudiant|\bcet(te)? étudiant|\bl['’]utilisat(eur|rice)/i;
+const OFF_STYLE = /\bfolio\b|\bl['’]\s?étudiant|\bcet(te)? étudiant|\bl['’]utilisat(eur|rice)|\bvous\b|\bvos\b|\bvotre\b|\bnous\b|\b(reprenons|commençons|commencons|continuons|étudions|travaillons|allons)\b/i;
 const text = (max: number) => z.string().trim().min(1).max(max).refine((value) => !OFF_STYLE.test(value), 'Texte hors consignes.');
+
+const bullets = (lines: string[]) => lines.map((line) => `- ${line}`).join('\n');
 
 export const sessionOutput = z.object({
 	title: text(120),
@@ -108,18 +222,22 @@ export const sessionOutput = z.object({
 export type SessionOutput = z.infer<typeof sessionOutput>;
 
 export function sessionPrompt(facts: SessionFacts) {
+	const exams = facts.a_venir.map((exam) => [`${exam.ref} — ${exam.cours} :`, bullets(exam.constats), `Conseil à me donner : ${exam.conseil}`].join('\n'));
 	return {
 		system: STYLE,
 		prompt: [
-			'Voici l’état de ma session d’examens (données, à ne pas recopier telles quelles) :',
-			JSON.stringify(facts),
+			'Bilan de ma session d’examens (faits vrais, n’ajoute rien) :',
+			bullets(facts.bilan),
+			`Message principal (à reformuler ou reprendre tel quel) : ${facts.message}`,
+			`Idée de titre : ${facts.titre}`,
+			...(exams.length ? ['', 'Mes examens à venir :', ...exams] : []),
 			'',
-			'Écris :',
-			'- "title" : un titre court (6 mots maximum) qui résume la session dans son ensemble ;',
-			'- "body" : 1 à 2 phrases d’encouragement qui tiennent compte de TOUS les examens (réussis, ratés, à venir, en attente), pas seulement du prochain ;',
-			'- "exams" : pour chaque examen de "a_venir", un objet { "ref", "line" } avec une phrase courte, personnalisée et actionnable pour cet examen.',
-			'',
-			'Exemple de ton attendu (contenu fictif) : « Tu as déjà validé une belle partie de ta session : garde ce cap pour les examens qui arrivent. »'
+			'Réponds en JSON :',
+			'- "title" : un titre de 6 mots maximum, inspiré de l’idée de titre ;',
+			'- "body" : 1 à 2 phrases qui reprennent le message principal, en me tutoyant, sans rien inventer ;',
+			exams.length
+				? '- "exams" : pour CHAQUE examen à venir, { "ref": sa référence (E1, E2…), "line": une phrase courte qui reformule son conseil, en me tutoyant }.'
+				: '- "exams" : une liste vide [].'
 		].join('\n'),
 		maxTokens: 240 + facts.a_venir.length * 90
 	};
@@ -135,16 +253,15 @@ export function coursePrompt(facts: CourseFacts) {
 	return {
 		system: STYLE,
 		prompt: [
-			'Voici ma progression dans un cours (données, à ne pas recopier telles quelles) :',
-			JSON.stringify(facts),
+			`Mon cours « ${facts.cours} » (faits vrais, n’ajoute rien) :`,
+			bullets(facts.constats),
+			`Conseil à me donner : ${facts.conseil}`,
 			'',
-			'Écris :',
-			'- "summary" : une analyse courte (2 phrases maximum) de mon avancement et de mon rythme, en me tutoyant ;',
-			'- "nextStep" : une seule prochaine étape concrète pour les prochains jours, en me tutoyant.',
-			'',
-			'Exemple de ton attendu (contenu fictif) : « Tu as bien avancé ces derniers jours et tu restes dans les temps. » / « Étudie un nouveau chapitre demain pour garder ce rythme. »'
+			'Réponds en JSON :',
+			'- "summary" : 1 à 2 phrases qui reformulent ces faits, en me tutoyant ;',
+			'- "nextStep" : une phrase qui reformule ce conseil, en me tutoyant.'
 		].join('\n'),
-		maxTokens: 360
+		maxTokens: 300
 	};
 }
 
