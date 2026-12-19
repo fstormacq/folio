@@ -10,6 +10,7 @@ BRANCH="main"
 PROJECT="ix-folio"
 SERVICE="app"
 CONTAINER="ix-folio-app-1"
+OLLAMA_CONTAINER="ix-folio-ollama-1"
 
 fail() {
 	echo "Erreur : $*" >&2
@@ -58,3 +59,10 @@ echo "État du service :"
 docker compose -p "$PROJECT" -f "$COMPOSE_FILE" ps "$SERVICE"
 echo "Derniers journaux :"
 docker logs --tail=60 "$CONTAINER"
+
+# Étape facultative : rappel sur l'IA locale (ne fait jamais échouer le script).
+if [[ "$(docker inspect -f '{{.State.Running}}' "$OLLAMA_CONTAINER" 2>/dev/null || true)" == "true" ]]; then
+	echo "Ollama est actif ($OLLAMA_CONTAINER)."
+	echo "Les modèles se gèrent depuis la page admin « Réglages IA » (/admin/ia)"
+	echo "ou avec : docker exec $OLLAMA_CONTAINER ollama pull <modèle>"
+fi

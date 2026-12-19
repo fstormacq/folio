@@ -30,6 +30,35 @@ Le compte TrueNAS qui lance `sudo` doit pouvoir cloner le dépôt GitHub par SSH
 
 Le premier compte se crée dans l’interface, donc termine cette étape avant d’exposer l’application à d’autres utilisateurs du réseau. Le port local par défaut limite cette exposition initiale.
 
+## IA locale (facultatif)
+
+Folio peut générer des messages d’encouragement pour les examens et analyser les cours avec un modèle de langage local. Ollama tourne comme service Compose séparé (`ollama`), sans port publié : il n’est joignable que depuis le réseau interne Compose, et rien ne quitte le réseau local.
+
+La fonction est désactivée tant que `OLLAMA_URL` n’est pas défini (`compose.yaml` le fixe à `http://ollama:11434` par défaut ; `AI_MODEL` donne le modèle par défaut). Même configurée, elle reste éteinte tant qu’un administrateur ne l’a pas activée dans la page **Réglages IA** (`/admin/ia`), où il choisit un modèle pour les messages d’examen et un autre pour l’analyse des cours. Cette page permet aussi de télécharger un modèle, de le tester et de vider le cache IA.
+
+Modèles suggérés : `qwen2.5:3b` (par défaut) ou `gemma3:4b`. Un modèle de 3 milliards de paramètres demande environ 2 à 3 Go de RAM ; le processeur suffit (5 à 20 s par message, les résultats sont mis en cache). Si Ollama est injoignable, l’application revient à ses messages à base de règles.
+
+**TrueNAS.** L’application personnalisée TrueNAS utilise son propre YAML Compose : le service `ollama`, son volume et les deux variables d’environnement doivent être ajoutés à la main dans la configuration de l’application.
+
+```yaml
+services:
+  app:
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      AI_MODEL: qwen2.5:3b
+    depends_on:
+      - ollama
+  ollama:
+    image: ollama/ollama
+    restart: unless-stopped
+    volumes:
+      - ollama-data:/root/.ollama
+volumes:
+  ollama-data:
+```
+
+Le conteneur Ollama s’appelle alors `ix-folio-ollama-1` ; les modèles peuvent aussi se télécharger avec `docker exec ix-folio-ollama-1 ollama pull <modèle>`.
+
 ## Comptes et données personnelles
 
 Chaque compte a ses propres quadrimestres, cours, chapitres et sessions. Les requêtes et mutations vérifient le propriétaire côté serveur. Le rôle administrateur ouvre uniquement la gestion des comptes ; il ne donne pas accès aux cours des autres utilisateurs.
@@ -77,7 +106,7 @@ Si le nombre de chapitres prévu dépasse les chapitres saisis, le plan est sign
 - Migrations SQL versionnées (dont `0004_course_exams.sql`), mise à niveau des données de l’ancien compte propriétaire, SQLite sur volume et tests unitaires/intégration.
 - Aucun jeu de démonstration ni donnée fictive injectée.
 
-Pas encore livré : projets et tâches, calendriers, export/import, sauvegardes intégrées, réordonnancement par glisser-déposer (seulement monter/descendre). Les exclusions restent en vigueur : pas d’IA, de stockage de supports ou d’éditeur documentaire riche.
+Pas encore livré : projets et tâches, calendriers, export/import, sauvegardes intégrées, réordonnancement par glisser-déposer (seulement monter/descendre). Les exclusions restent en vigueur : pas d’IA dans le cloud (seulement l’IA locale facultative), pas de stockage de supports ou d’éditeur documentaire riche.
 
 La demande actuelle de plusieurs utilisateurs remplace ici la proposition initiale des documents de spécification, qui décrivait un propriétaire unique. Les exigences fonctionnelles confirmées restent la structure quadrimestre → cours → chapitres, les trois états indépendants, leurs dates et la persistance.
 

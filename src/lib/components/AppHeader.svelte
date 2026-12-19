@@ -19,7 +19,7 @@
 		{ href: '/', label: 'Aujourd’hui', current: path === '/' || path.startsWith('/cours') },
 		{ href: '/examens', label: 'Examens', current: path.startsWith('/examens') },
 		{ href: '/quadrimestres', label: 'Quadrimestres', current: path.startsWith('/quadrimestres') },
-		...(user.isAdmin ? [{ href: '/admin/users', label: 'Comptes', current: path.startsWith('/admin') }] : [])
+		...(user.isAdmin ? [{ href: '/admin/users', label: 'Comptes', current: path.startsWith('/admin/users') }, { href: '/admin/ia', label: 'IA', current: path.startsWith('/admin/ia') }] : [])
 	]);
 </script>
 
@@ -59,7 +59,7 @@
 				{/snippet}
 				{#snippet children(close)}
 					<p class="menu-label">Connecté en tant que {user.username}</p>
-					{#if user.isAdmin}<a class="menu-item" role="menuitem" href="/admin/users" onclick={close}>Gérer les comptes</a>{/if}
+					{#if user.isAdmin}<a class="menu-item" role="menuitem" href="/admin/users" onclick={close}>Gérer les comptes</a><a class="menu-item" role="menuitem" href="/admin/ia" onclick={close}>Réglages IA</a>{/if}
 					<form method="POST" action="/logout">
 						<button class="menu-item danger" role="menuitem" type="submit">Se déconnecter</button>
 					</form>

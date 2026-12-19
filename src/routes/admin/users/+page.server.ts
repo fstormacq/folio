@@ -1,18 +1,13 @@
-import { error, fail, redirect } from '@sveltejs/kit';
+import { fail } from '@sveltejs/kit';
 import { and, eq, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { Actions, PageServerLoad } from './$types';
+import { requireAdmin } from '$lib/server/auth/admin';
 import { hashPassword } from '$lib/server/auth/password';
 import { createSession, SESSION_COOKIE, sessionCookieOptions } from '$lib/server/auth/session';
 import { db } from '$lib/server/db';
 import { loginAttempts, sessions, users } from '$lib/server/db/schema';
 import { formObject, passwordResetInput, userActiveInput, userDeleteInput, userInput, userRoleInput } from '$lib/server/validation';
-
-function requireAdmin(user: App.Locals['user']) {
-	if (!user) throw redirect(303, '/login');
-	if (user.role !== 'admin') throw error(403, 'Cette page est réservée aux administrateurs.');
-	return user;
-}
 
 function activeAdminCount() {
 	return db.select({ count: sql<number>`count(*)` }).from(users)

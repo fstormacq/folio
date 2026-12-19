@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, real, sqliteTable, text, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { check, index, integer, primaryKey, real, sqliteTable, text, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 const stateCheck = (column: 'seen_status' | 'notes_status' | 'study_status') =>
 	check(`${column}_valid`, sql`${sql.raw(column)} in ('not_started', 'in_progress', 'done')`);
@@ -141,4 +141,23 @@ export const loginAttempts = sqliteTable('login_attempts', {
 	lockedUntil: text('locked_until')
 }, (table) => [check('login_failures_nonnegative', sql`${table.failures} >= 0`)]);
 
-export const schema = { users, semesters, courses, chapters, sessions, loginAttempts };
+export const appSettings = sqliteTable('app_settings', {
+	key: text('key').primaryKey(),
+	valueJson: text('value_json').notNull(),
+	updatedAt: text('updated_at').notNull()
+});
+
+export const aiInsights = sqliteTable('ai_insights', {
+	userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+	kind: text('kind', { enum: ['session', 'course'] }).notNull(),
+	subjectId: text('subject_id').notNull(),
+	inputHash: text('input_hash').notNull(),
+	model: text('model').notNull(),
+	contentJson: text('content_json').notNull(),
+	createdAt: text('created_at').notNull()
+}, (table) => [
+	primaryKey({ columns: [table.userId, table.kind, table.subjectId] }),
+	check('ai_insight_kind_valid', sql`${table.kind} in ('session', 'course')`)
+]);
+
+export const schema = { users, semesters, courses, chapters, sessions, loginAttempts, appSettings, aiInsights };

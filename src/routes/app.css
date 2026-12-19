@@ -229,3 +229,34 @@ input[type="checkbox"] { width: 20px; height: 20px; padding: 0; accent-color: va
 .stack { display: grid; gap: var(--space-4); }
 .stack .btn { margin-top: var(--space-2); }
 .hint { color: var(--text-secondary); font-size: var(--text-caption); }
+
+
+/* Settings rows, segmented controls and switches (shared by admin pages) */
+.group-footer { margin: 8px 14px 0; color: var(--text-secondary); font-size: var(--text-caption); line-height: 1.45; }
+
+.segmented { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; padding: 2px; border-radius: 9px; background: var(--fill); }
+.segmented label { position: relative; display: grid; }
+.segmented input { position: absolute; opacity: 0; pointer-events: none; }
+.segmented span { display: grid; min-height: 32px; place-items: center; padding: 0 12px; border-radius: 7px; color: var(--text-secondary); font-size: var(--text-footnote); font-weight: 600; cursor: pointer; transition: background var(--duration-fast) ease, color var(--duration-fast) ease; }
+.segmented input:checked + span { color: var(--text); background: var(--segment-active); box-shadow: var(--shadow-s); }
+.segmented input:focus-visible + span { outline: 3px solid var(--focus); }
+.segmented input:disabled + span { cursor: default; opacity: .6; }
+.segmented.compact span { min-height: 28px; padding: 0 10px; }
+
+.settings { display: grid; }
+.settings .group { border-radius: 12px; box-shadow: none; background: var(--surface-secondary); }
+.settings .group-footer { margin: 6px 12px 22px; }
+.setting { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; margin: 0; padding: 6px 12px 6px 14px; }
+.setting-label { font-size: var(--text-body); }
+
+/* iOS-style switch on a native checkbox: keyboard and screen readers keep working. */
+input.switch { -webkit-appearance: none; appearance: none; position: relative; width: 46px; height: 28px; flex: 0 0 46px; padding: 0; border: 0; border-radius: 999px; background: var(--fill-strong); cursor: pointer; transition: background var(--duration) var(--ease-out); }
+input.switch::before { content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgb(0 0 0 / 18%), 0 0 0 .5px rgb(0 0 0 / 4%); transition: transform var(--duration) var(--ease-spring); }
+input.switch:checked { background: var(--success); }
+input.switch:checked::before { transform: translateX(18px); }
+input.switch:hover { background: var(--fill-strong); }
+input.switch:checked:hover { background: var(--success); }
+input.switch:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+input.switch:disabled { cursor: default; opacity: .5; }
+
+@media (forced-colors: active) { input.switch { border: 1px solid CanvasText; } input.switch:checked { background: Highlight; } }

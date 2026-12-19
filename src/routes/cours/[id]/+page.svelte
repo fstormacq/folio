@@ -10,11 +10,14 @@
 	import ConfirmButton from '$lib/components/ConfirmButton.svelte';
 	import { submit } from '$lib/client/forms';
 	import { plural, splitPreview } from '$lib/format';
+	import { streamed } from '$lib/client/streamed.svelte';
+	import type { CourseInsight } from '$lib/types';
 
 	let { data } = $props();
 
 	const course = $derived(data.course);
 	const chapters = $derived(data.chapters);
+	const aiCourse = streamed<CourseInsight>(() => data.aiCourse);
 
 	let openChapterId = $state<string | null>(null);
 	let chapterSheetOpen = $state(false);
@@ -93,6 +96,22 @@
 			{/if}
 		</div>
 	</section>
+
+	{#if aiCourse.pending || aiCourse.value}
+		<section class="section" aria-labelledby="analysis-title" aria-busy={aiCourse.pending}>
+			<div class="section-header"><h2 id="analysis-title">Analyse</h2><span class="meta"><span aria-hidden="true">✦</span> IA locale</span></div>
+			<div class="card card-pad analysis">
+				{#if aiCourse.value}
+					<p class="ai-in">{aiCourse.value.summary}</p>
+					<p class="ai-in next"><strong>Prochaine étape :</strong> {aiCourse.value.nextStep}</p>
+				{:else}
+					<span class="skeleton" aria-hidden="true"></span>
+					<span class="skeleton short" aria-hidden="true"></span>
+					<span class="sr-only">Analyse en cours de rédaction…</span>
+				{/if}
+			</div>
+		</section>
+	{/if}
 
 	{#if course.plan.total > 0 && course.plan.daysLeft > 0}
 		<section class="section">
@@ -210,6 +229,16 @@
 	.selection-bar .count { display: grid; min-width: 32px; height: 32px; place-items: center; padding: 0 8px; border-radius: 999px; color: var(--accent-on); background: var(--accent-action); font-size: 13px; font-weight: 700; }
 	.selection-bar :global(.danger-icon) { color: var(--danger); }
 	.selection-bar :global(.danger-icon svg) { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+	.analysis { display: grid; gap: 8px; }
+	.analysis p { max-width: 70ch; }
+	.analysis .next { color: var(--text-secondary); }
+	.analysis .next strong { color: var(--text); font-weight: 600; }
+	.ai-in { animation: ai-in var(--duration-slow) var(--ease-out); }
+	.skeleton { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--fill) 0%, var(--fill-strong) 50%, var(--fill) 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+	.skeleton.short { width: 60%; }
+	@keyframes ai-in { from { opacity: 0; transform: translateY(2px); } }
+	@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+	@media (prefers-reduced-motion: reduce) { .ai-in, .skeleton { animation: none; } }
 	.danger-zone { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--separator); }
 	.paste-preview { display: grid; gap: 4px; max-height: 46dvh; margin: 0; padding: 12px 12px 12px 36px; overflow-y: auto; border-radius: var(--radius-m); background: var(--surface-secondary); }
 	@media (max-width: 860px) { .overview { grid-template-columns: minmax(0, 1fr); } }

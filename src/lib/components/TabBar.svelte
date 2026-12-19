@@ -7,7 +7,7 @@
 		{ href: '/', label: 'Aujourd’hui', icon: 'M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z', current: path === '/' || path.startsWith('/cours') },
 		{ href: '/examens', label: 'Examens', icon: 'M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M9.5 14.5l2 2 4-4', current: path.startsWith('/examens') },
 		{ href: '/quadrimestres', label: 'Quadrimestres', icon: 'M5 6.5h14M5 6.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6.5M5 6.5V5a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v1.5M9 3v3M15 3v3M8.5 11h2M13.5 11h2M8.5 15h2', current: path.startsWith('/quadrimestres') },
-		...(isAdmin ? [{ href: '/admin/users', label: 'Comptes', icon: 'M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5 20a7 7 0 0 1 14 0', current: path.startsWith('/admin') }] : [])
+		...(isAdmin ? [{ href: '/admin/users', label: 'Comptes', icon: 'M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5 20a7 7 0 0 1 14 0', current: path.startsWith('/admin/users') }, { href: '/admin/ia', label: 'IA', icon: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z', current: path.startsWith('/admin/ia') }] : [])
 	]);
 </script>
 

@@ -167,6 +167,20 @@ export const chapterBulkDeleteInput = z.object({
 
 export const chapterMoveInput = z.object({ chapterId: z.string().uuid(), direction: z.enum(['up', 'down']) });
 
+const aiModelName = z.string().trim().max(200).regex(/^[a-z0-9][a-z0-9._\-/]*(:[a-z0-9._\-]+)?$/i, 'Nom de modèle invalide, par exemple qwen2.5:3b.');
+const checkbox = z.literal('on').optional().transform((value) => value === 'on');
+
+export const aiSettingsInput = z.object({
+	enabled: checkbox,
+	sessionMessagesEnabled: checkbox,
+	courseAnalysisEnabled: checkbox,
+	// Empty: the default model (AI_MODEL).
+	sessionMessagesModel: z.union([z.literal(''), aiModelName]).optional().transform((value) => value || null),
+	courseAnalysisModel: z.union([z.literal(''), aiModelName]).optional().transform((value) => value || null)
+});
+export const aiPullInput = z.object({ name: aiModelName.min(1, 'Indique le nom du modèle.') });
+export const aiTestInput = z.object({ feature: z.enum(['sessionMessages', 'courseAnalysis']) });
+
 export function formObject(form: FormData): Record<string, string> {
 	return Object.fromEntries([...form.entries()].map(([key, value]) => [key, String(value)]));
 }

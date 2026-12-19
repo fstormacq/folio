@@ -2,10 +2,14 @@
 	import { enhance } from '$app/forms';
 	import { submit } from '$lib/client/forms';
 	import { formatNumber, formatTime, plural, relativeDays } from '$lib/format';
+	import { streamed } from '$lib/client/streamed.svelte';
+	import type { SessionInsight } from '$lib/types';
 
 	let { data } = $props();
 
 	const session = $derived(data.session);
+	const aiSession = streamed<SessionInsight>(() => data.aiSession);
+	const ai = $derived(aiSession.value);
 	type Exam = NonNullable<typeof session>['exams'][number];
 
 	const dayFormat = new Intl.DateTimeFormat('fr-BE', { day: 'numeric', timeZone: 'UTC' });
@@ -69,9 +73,10 @@
 	{:else}
 		<section class={`card hero tone-${session.message.tone}`} aria-live="polite">
 			<span class="hero-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d={icons[session.message.tone]} /></svg></span>
-			<div class="hero-copy">
-				<h2>{session.message.title}</h2>
-				<p>{session.message.body}</p>
+			<div class="hero-copy" class:ai={ai !== null}>
+				<h2>{ai?.title ?? session.message.title}</h2>
+				<p>{ai?.body ?? session.message.body}</p>
+				{#if ai}<span class="ai-badge"><span aria-hidden="true">✦</span> Écrit par l’IA locale</span>{/if}
 			</div>
 		</section>
 
@@ -116,6 +121,7 @@
 								<span class="copy">
 									<strong>{exam.name}</strong>
 									<span class="detail">{upcomingDetail(exam)}</span>
+									{#if ai?.exams[exam.id]}<span class="ai-line">{ai.exams[exam.id]}</span>{/if}
 									{#if exam.revisionDays !== null && exam.state !== 'today'}
 										<span class="window">{exam.revisionDays === 0 ? 'Aucun jour de révision juste avant' : `${plural(exam.revisionDays, 'jour')} de révision${exam.chaptersRemaining > 0 && exam.revisionDays > 0 ? `, soit ≈ ${formatNumber(exam.chaptersRemaining / exam.revisionDays)} chapitre par jour` : ''}`}</span>
 									{/if}
@@ -194,6 +200,11 @@
 	.hero-copy { display: grid; gap: 4px; }
 	.hero-copy h2 { font-size: 20px; }
 	.hero-copy p { color: var(--text-secondary); max-width: 60ch; }
+	.hero-copy.ai, .ai-line { animation: ai-in var(--duration-slow) var(--ease-out); }
+	.ai-badge { justify-self: start; margin-top: 4px; color: var(--tone); font-size: var(--text-caption); font-weight: 600; }
+	.ai-line { color: var(--text); font-size: var(--text-footnote); line-height: 1.4; }
+	@keyframes ai-in { from { opacity: 0; transform: translateY(2px); } }
+	@media (prefers-reduced-motion: reduce) { .hero-copy.ai, .ai-line { animation: none; } }
 
 	.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 16px 0 0; padding: 16px 0; border-top: 1px solid var(--separator); border-bottom: 1px solid var(--separator); }
 	.stat { display: grid; align-content: start; gap: 2px; padding: 0 16px; }

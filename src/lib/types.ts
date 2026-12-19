@@ -68,3 +68,7 @@ export type Chapter = {
 	studyStartedOn: string | null;
 	studyCompletedOn: string | null;
 };
+
+/** Texts written by the local model (see services/insights.ts). */
+export type SessionInsight = { title: string; body: string; /** Course id → short line. */ exams: Record<string, string> };
+export type CourseInsight = { summary: string; nextStep: string };
