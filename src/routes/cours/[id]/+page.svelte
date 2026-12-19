@@ -102,8 +102,11 @@
 			<div class="section-header"><h2 id="analysis-title">Analyse</h2><span class="meta"><span aria-hidden="true">✦</span> IA locale</span></div>
 			<div class="card card-pad analysis">
 				{#if aiCourse.value}
-					<p class="ai-in">{aiCourse.value.summary}</p>
-					<p class="ai-in next"><strong>Prochaine étape :</strong> {aiCourse.value.nextStep}</p>
+					<p class="ai-in summary">{aiCourse.value.summary}</p>
+					<div class="ai-in next">
+						<span class="next-label">Prochaine étape</span>
+						<p>{aiCourse.value.nextStep}</p>
+					</div>
 				{:else}
 					<span class="skeleton" aria-hidden="true"></span>
 					<span class="skeleton short" aria-hidden="true"></span>
@@ -229,10 +232,14 @@
 	.selection-bar .count { display: grid; min-width: 32px; height: 32px; place-items: center; padding: 0 8px; border-radius: 999px; color: var(--accent-on); background: var(--accent-action); font-size: 13px; font-weight: 700; }
 	.selection-bar :global(.danger-icon) { color: var(--danger); }
 	.selection-bar :global(.danger-icon svg) { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-	.analysis { display: grid; gap: 8px; }
-	.analysis p { max-width: 70ch; }
-	.analysis .next { color: var(--text-secondary); }
-	.analysis .next strong { color: var(--text); font-weight: 600; }
+	/* Wide screens: analysis and next step side by side, so short lines don't leave the card half empty.
+	   Hierarchy through position, weight and a hairline separator: no nested surface, no decorative accent. */
+	.analysis { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: 12px 0; }
+	.analysis .skeleton { grid-column: 1 / -1; }
+	.summary { max-width: 70ch; padding-right: 24px; line-height: 1.5; }
+	.next { display: grid; gap: 4px; padding-left: 24px; border-left: 1px solid var(--separator); }
+	.next-label { color: var(--text-secondary); font-size: var(--text-footnote); font-weight: 600; }
+	.next p { line-height: 1.45; }
 	.ai-in { animation: ai-in var(--duration-slow) var(--ease-out); }
 	.skeleton { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--fill) 0%, var(--fill-strong) 50%, var(--fill) 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
 	.skeleton.short { width: 60%; }
@@ -241,7 +248,12 @@
 	@media (prefers-reduced-motion: reduce) { .ai-in, .skeleton { animation: none; } }
 	.danger-zone { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--separator); }
 	.paste-preview { display: grid; gap: 4px; max-height: 46dvh; margin: 0; padding: 12px 12px 12px 36px; overflow-y: auto; border-radius: var(--radius-m); background: var(--surface-secondary); }
-	@media (max-width: 860px) { .overview { grid-template-columns: minmax(0, 1fr); } }
+	@media (max-width: 860px) {
+		.overview { grid-template-columns: minmax(0, 1fr); }
+		.analysis { grid-template-columns: minmax(0, 1fr); }
+		.summary { padding-right: 0; }
+		.next { padding: 12px 0 0; border-top: 1px solid var(--separator); border-left: 0; }
+	}
 	@media (max-width: 720px) {
 		.selection-bar { bottom: calc(76px + env(safe-area-inset-bottom)); }
 		.course-header { margin-bottom: 18px; }
