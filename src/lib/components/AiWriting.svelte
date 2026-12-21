@@ -20,7 +20,7 @@
 		let index = 0;
 		const next = () => (current = order[index++ % order.length]);
 		const first = setTimeout(next, 1_600);
-		const timer = setInterval(next, 3_200);
+		const timer = setInterval(next, 5_000);
 		return () => {
 			clearTimeout(first);
 			clearInterval(timer);
