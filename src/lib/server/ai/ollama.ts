@@ -4,17 +4,29 @@
  */
 import { z } from 'zod';
 
-export type OllamaModel = { name: string; size: number; modifiedAt: string | null };
+export type OllamaModel = {
+	name: string;
+	size: number;
+	modifiedAt: string | null;
+	digest: string | null;
+	/** Number of parameters as reported by Ollama ("4.3B"). */
+	parameterSize: string | null;
+	quantization: string | null;
+	family: string | null;
+};
 
 export type PullState = {
 	name: string;
-	status: 'running' | 'done' | 'error';
+	kind: 'install' | 'update';
+	status: 'running' | 'done' | 'error' | 'cancelled';
 	/** Last status line reported by Ollama ("pulling manifest", "downloading"...). */
 	detail: string | null;
 	completed: number | null;
 	total: number | null;
 	error: string | null;
 	startedAt: string;
+	/** After an update: whether a newer version was fetched. null when unknown. */
+	changed: boolean | null;
 };
 
 export const GENERATION_TIMEOUT_MS = 120_000;
@@ -27,7 +39,13 @@ export function ollamaUrl(): string | null {
 }
 
 const tagsResponse = z.object({
-	models: z.array(z.object({ name: z.string(), size: z.number().optional(), modified_at: z.string().optional() })).default([])
+	models: z.array(z.object({
+		name: z.string(),
+		size: z.number().optional(),
+		modified_at: z.string().optional(),
+		digest: z.string().optional(),
+		details: z.object({ parameter_size: z.string().nullish(), quantization_level: z.string().nullish(), family: z.string().nullish() }).nullish()
+	})).default([])
 });
 
 /** Installed models, or null when Ollama is not configured or unreachable. */
@@ -40,7 +58,15 @@ export async function listModels(): Promise<OllamaModel[] | null> {
 		const parsed = tagsResponse.safeParse(await response.json());
 		if (!parsed.success) return null;
 		return parsed.data.models
-			.map((model) => ({ name: model.name, size: model.size ?? 0, modifiedAt: model.modified_at ?? null }))
+			.map((model) => ({
+				name: model.name,
+				size: model.size ?? 0,
+				modifiedAt: model.modified_at ?? null,
+				digest: model.digest || null,
+				parameterSize: model.details?.parameter_size || null,
+				quantization: model.details?.quantization_level || null,
+				family: model.details?.family || null
+			}))
 			.sort((a, b) => a.name.localeCompare(b.name));
 	} catch {
 		return null;
@@ -177,6 +203,23 @@ export async function unloadModel(name: string): Promise<boolean> {
 	}
 }
 
+/** Deletes a model from the server's disk. */
+export async function deleteModel(name: string): Promise<boolean> {
+	const base = ollamaUrl();
+	if (!base) return false;
+	try {
+		const response = await fetch(`${base}/api/delete`, {
+			method: 'DELETE',
+			headers: { 'content-type': 'application/json' },
+			signal: AbortSignal.timeout(30_000),
+			body: JSON.stringify({ model: name })
+		});
+		return response.ok;
+	} catch {
+		return false;
+	}
+}
+
 /** Ollama names without a tag mean ":latest": "gemma3" and "gemma3:latest" are the same model. */
 export function sameModel(a: string, b: string): boolean {
 	const normalize = (name: string) => {
@@ -191,6 +234,7 @@ export async function ping(): Promise<boolean> {
 }
 
 let pull: PullState | null = null;
+let pullAbort: AbortController | null = null;
 
 export function pullStatus(): PullState | null {
 	return pull ? { ...pull } : null;
@@ -198,17 +242,26 @@ export function pullStatus(): PullState | null {
 
 const pullLine = z.object({ status: z.string().optional(), error: z.string().optional(), completed: z.number().optional(), total: z.number().optional() });
 
-/** Starts downloading a model in the background. Returns false if another download is running. */
-export function startPull(name: string): boolean {
+/**
+ * Starts downloading a model in the background. Returns false if another download is running.
+ * Passing the installed digest (null if unknown) makes it an update.
+ */
+export function startPull(name: string, previousDigest?: string | null): boolean {
 	const base = ollamaUrl();
 	if (!base || pull?.status === 'running') return false;
-	const state: PullState = { name, status: 'running', detail: null, completed: null, total: null, error: null, startedAt: new Date().toISOString() };
+	const state: PullState = {
+		name, kind: previousDigest === undefined ? 'install' : 'update', status: 'running',
+		detail: null, completed: null, total: null, error: null, startedAt: new Date().toISOString(), changed: null
+	};
+	const abort = new AbortController();
 	pull = state;
+	pullAbort = abort;
 	void (async () => {
 		try {
 			const response = await fetch(`${base}/api/pull`, {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
+				signal: abort.signal,
 				body: JSON.stringify({ model: name, stream: true })
 			});
 			if (!response.ok || !response.body) throw new Error(`Ollama a répondu ${response.status}.`);
@@ -231,16 +284,34 @@ export function startPull(name: string): boolean {
 						state.total = parsed.data.total;
 						state.completed = parsed.data.completed ?? 0;
 					}
-					if (parsed.data.status === 'success') state.status = 'done';
 				}
 			}
-			if (state.status === 'running') state.status = 'done';
+			if (previousDigest) {
+				const digest = (await listModels())?.find((model) => sameModel(model.name, name))?.digest;
+				state.changed = digest ? digest !== previousDigest : null;
+			}
+			if (!abort.signal.aborted) state.status = 'done';
 		} catch (error) {
+			// A cancelled download already has its final status.
+			if (abort.signal.aborted) return;
 			state.status = 'error';
 			state.error = error instanceof Error ? error.message : 'Téléchargement impossible.';
 		}
 	})();
 	return true;
+}
+
+/** Stops the running download of a model. Ollama keeps the partial files and resumes from them next time. */
+export function cancelPull(name: string): boolean {
+	if (pull?.status !== 'running' || !sameModel(pull.name, name)) return false;
+	pull.status = 'cancelled';
+	pullAbort?.abort();
+	return true;
+}
+
+/** Drops the outcome of a finished download, once the model it talks about is gone. */
+export function forgetPull(name: string) {
+	if (pull && pull.status !== 'running' && sameModel(pull.name, name)) pull = null;
 }
 
 /** Test helper: forget the download state. */

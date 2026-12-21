@@ -1,14 +1,14 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { requireAdmin } from '$lib/server/auth/admin';
-import { chatJson, listModels, loadedModels, ollamaUrl, pullStatus, sameModel, startPull, unloadModel } from '$lib/server/ai/ollama';
+import { cancelPull, chatJson, deleteModel, forgetPull, listModels, loadedModels, ollamaUrl, pullStatus, sameModel, startPull, unloadModel } from '$lib/server/ai/ollama';
 import { courseFacts, courseOutput, coursePrompt, sessionFacts, sessionOutput, sessionPrompt } from '$lib/server/ai/prompts';
 import { examSession } from '$lib/server/domain/exam-session';
 import { planCourse } from '$lib/server/domain/study-plan';
 import { todayInTimeZone } from '$lib/server/domain/semester';
 import { defaultModel, getAiSettings, saveAiSettings } from '$lib/server/services/ai-settings';
 import { clearInsights, insightCount } from '$lib/server/services/insights';
-import { aiPullInput, aiSettingsInput, aiTestInput, aiUnloadInput, formObject, issueMessage } from '$lib/server/validation';
+import { aiModelInput, aiPullInput, aiSettingsInput, aiTestInput, formObject, issueMessage } from '$lib/server/validation';
 import type { CourseSummary } from '$lib/types';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -65,6 +65,17 @@ function sample(feature: 'sessionMessages' | 'courseAnalysis', today: string, ke
 	};
 }
 
+/** Reads the posted model name and finds it among the installed models. */
+async function installedModel(request: Request) {
+	const parsed = aiModelInput.safeParse(formObject(await request.formData()));
+	if (!parsed.success) return { failure: fail(400, { error: 'Demande invalide.' }) };
+	const models = await listModels();
+	if (models === null) return { failure: fail(502, { error: 'Ollama ne répond pas.' }) };
+	const model = models.find((item) => sameModel(item.name, parsed.data.name));
+	if (!model) return { failure: fail(404, { error: `${parsed.data.name} n’est pas installé.` }) };
+	return { model };
+}
+
 export const actions: Actions = {
 	saveSettings: async ({ request, locals }) => {
 		requireAdmin(locals.user);
@@ -106,9 +117,44 @@ export const actions: Actions = {
 		return { ok: true, message: `Téléchargement de ${parsed.data.name} lancé` };
 	},
 
+	cancelPull: async ({ request, locals }) => {
+		requireAdmin(locals.user);
+		const parsed = aiModelInput.safeParse(formObject(await request.formData()));
+		if (!parsed.success) return fail(400, { error: 'Demande invalide.' });
+		if (!cancelPull(parsed.data.name)) return fail(409, { error: 'Ce téléchargement est déjà terminé.' });
+		return { ok: true, message: 'Téléchargement annulé' };
+	},
+
+	updateModel: async ({ request, locals }) => {
+		requireAdmin(locals.user);
+		const { model, failure } = await installedModel(request);
+		if (!model) return failure;
+		if (!startPull(model.name, model.digest)) return fail(409, { error: 'Un téléchargement est déjà en cours.' });
+		return { ok: true, message: `Recherche d’une mise à jour de ${model.name}` };
+	},
+
+	deleteModel: async ({ request, locals }) => {
+		requireAdmin(locals.user);
+		const { model, failure } = await installedModel(request);
+		if (!model) return failure;
+		const running = pullStatus();
+		if (running?.status === 'running' && sameModel(running.name, model.name)) {
+			return fail(409, { error: `${model.name} est en cours de téléchargement. Annule-le d’abord.` });
+		}
+		if ((await loadedModels())?.some((item) => sameModel(item.name, model.name))) await unloadModel(model.name);
+		if (!(await deleteModel(model.name))) return fail(502, { error: `Ollama n’a pas pu supprimer ${model.name}.` });
+		forgetPull(model.name);
+		// Features that used it go back to the default model.
+		const settings = getAiSettings();
+		const release = (feature: typeof settings.sessionMessages) =>
+			feature.model && sameModel(feature.model, model.name) ? { ...feature, model: null } : feature;
+		saveAiSettings({ ...settings, sessionMessages: release(settings.sessionMessages), courseAnalysis: release(settings.courseAnalysis) });
+		return { ok: true, message: `${model.name} supprimé` };
+	},
+
 	unloadModel: async ({ request, locals }) => {
 		requireAdmin(locals.user);
-		const parsed = aiUnloadInput.safeParse(formObject(await request.formData()));
+		const parsed = aiModelInput.safeParse(formObject(await request.formData()));
 		if (!parsed.success) return fail(400, { error: 'Demande invalide.' });
 		if (!(await unloadModel(parsed.data.name))) return fail(502, { error: 'Ollama n’a pas pu libérer ce modèle.' });
 		return { ok: true, message: `${parsed.data.name} libéré de la mémoire` };
@@ -126,11 +172,18 @@ export const actions: Actions = {
 		const parsed = aiTestInput.safeParse(formObject(await request.formData()));
 		if (!parsed.success) return fail(400, { error: 'Demande invalide.' });
 		const settings = getAiSettings();
+		const compared = parsed.data.model;
 		// The test ignores the switches, so a model can be tried before turning the feature on.
-		const model = settings[parsed.data.feature].model ?? defaultModel();
+		const model = compared ?? settings[parsed.data.feature].model ?? defaultModel();
 		if (!model) return fail(400, { error: 'Choisis d’abord un modèle.' });
+		if (compared) {
+			const installed = await listModels();
+			if (!installed?.some((item) => sameModel(item.name, compared))) return fail(400, { error: `${compared} n’est pas installé.` });
+			// Every compared model starts from disk, or the one already in RAM would look faster.
+			await unloadModel(compared);
+		}
 		const started = Date.now();
-		const text = await sample(parsed.data.feature, todayInTimeZone(), settings.keepAlive)(model);
+		const text = await sample(parsed.data.feature, todayInTimeZone(), compared ? '0' : settings.keepAlive)(model);
 		const seconds = Math.round((Date.now() - started) / 100) / 10;
 		if (!text) return fail(502, { error: `Pas de réponse exploitable de ${model} après ${seconds} s. Vérifie que le modèle est installé.` });
 		return { ok: true, message: `Réponse en ${seconds} s`, test: { feature: parsed.data.feature, model, seconds, text } };

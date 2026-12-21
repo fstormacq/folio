@@ -18,6 +18,10 @@ export function streamed<T>(source: () => T | Promise<T | null> | null | undefin
 			if (src instanceof Promise) return resolved?.src === src ? resolved.value : null;
 			return (src ?? null) as T | null;
 		},
+		/** True when the source is a promise (freshly generated text), false for a cache hit. */
+		get live(): boolean {
+			return source() instanceof Promise;
+		},
 		get pending(): boolean {
 			const src = source();
 			return src instanceof Promise && resolved?.src !== src;

@@ -4,6 +4,8 @@
 	import ChapterRow from '$lib/components/ChapterRow.svelte';
 	import ChapterSheet from '$lib/components/ChapterSheet.svelte';
 	import ExamPlan from '$lib/components/ExamPlan.svelte';
+	import AiWriting from '$lib/components/AiWriting.svelte';
+	import AiText from '$lib/components/AiText.svelte';
 	import StudyChart from '$lib/components/StudyChart.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import CourseForm from '$lib/components/CourseForm.svelte';
@@ -102,15 +104,13 @@
 			<div class="section-header"><h2 id="analysis-title">Analyse</h2><span class="meta"><span aria-hidden="true">✦</span> IA locale</span></div>
 			<div class="card card-pad analysis">
 				{#if aiCourse.value}
-					<p class="ai-in summary">{aiCourse.value.summary}</p>
-					<div class="ai-in next">
-						<span class="next-label">Prochaine étape</span>
-						<p>{aiCourse.value.nextStep}</p>
+					<p class="summary"><AiText text={aiCourse.value.summary} animate={aiCourse.live} /></p>
+					<div class="next">
+						<span class="next-label" class:fade={aiCourse.live}>Prochaine étape</span>
+						<p><AiText text={aiCourse.value.nextStep} animate={aiCourse.live} /></p>
 					</div>
 				{:else}
-					<span class="skeleton" aria-hidden="true"></span>
-					<span class="skeleton short" aria-hidden="true"></span>
-					<span class="sr-only">Analyse en cours de rédaction…</span>
+					<div class="writing"><AiWriting label="Rédaction de l’analyse…" lines={3} /></div>
 				{/if}
 			</div>
 		</section>
@@ -235,17 +235,14 @@
 	/* Wide screens: analysis and next step side by side, so short lines don't leave the card half empty.
 	   Hierarchy through position, weight and a hairline separator: no nested surface, no decorative accent. */
 	.analysis { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; gap: 12px 0; }
-	.analysis .skeleton { grid-column: 1 / -1; }
+	.analysis .writing { grid-column: 1 / -1; }
 	.summary { max-width: 70ch; padding-right: 24px; line-height: 1.5; }
 	.next { display: grid; gap: 4px; padding-left: 24px; border-left: 1px solid var(--separator); }
 	.next-label { color: var(--text-secondary); font-size: var(--text-footnote); font-weight: 600; }
 	.next p { line-height: 1.45; }
-	.ai-in { animation: ai-in var(--duration-slow) var(--ease-out); }
-	.skeleton { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--fill) 0%, var(--fill-strong) 50%, var(--fill) 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
-	.skeleton.short { width: 60%; }
-	@keyframes ai-in { from { opacity: 0; transform: translateY(2px); } }
-	@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-	@media (prefers-reduced-motion: reduce) { .ai-in, .skeleton { animation: none; } }
+	.next-label.fade { animation: label-in var(--duration-slow) var(--ease-out) both; }
+	@keyframes label-in { from { opacity: 0; } }
+	@media (prefers-reduced-motion: reduce) { .next-label.fade { animation: none; } }
 	.danger-zone { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--separator); }
 	.paste-preview { display: grid; gap: 4px; max-height: 46dvh; margin: 0; padding: 12px 12px 12px 36px; overflow-y: auto; border-radius: var(--radius-m); background: var(--surface-secondary); }
 	@media (max-width: 860px) {

@@ -42,8 +42,20 @@ describe('client Ollama : listModels', () => {
 		vi.stubGlobal('fetch', vi.fn(async () => json({ models: [{ name: 'zeta', size: 2 }, { name: 'alpha', size: 1, modified_at: '2027-01-01' }] })));
 		const { listModels } = await load();
 		expect(await listModels()).toEqual([
-			{ name: 'alpha', size: 1, modifiedAt: '2027-01-01' },
-			{ name: 'zeta', size: 2, modifiedAt: null }
+			{ name: 'alpha', size: 1, modifiedAt: '2027-01-01', digest: null, parameterSize: null, quantization: null, family: null },
+			{ name: 'zeta', size: 2, modifiedAt: null, digest: null, parameterSize: null, quantization: null, family: null }
+		]);
+	});
+
+	it('renvoie le digest et les détails, vides ou absents devenant null', async () => {
+		vi.stubGlobal('fetch', vi.fn(async () => json({ models: [
+			{ name: 'a', size: 1, digest: 'abc', details: { parameter_size: '4.3B', quantization_level: 'Q4_K_M', family: 'gemma3' } },
+			{ name: 'b', size: 1, digest: '', details: { parameter_size: '', family: '' } }
+		] })));
+		const { listModels } = await load();
+		expect(await listModels()).toEqual([
+			{ name: 'a', size: 1, modifiedAt: null, digest: 'abc', parameterSize: '4.3B', quantization: 'Q4_K_M', family: 'gemma3' },
+			{ name: 'b', size: 1, modifiedAt: null, digest: null, parameterSize: null, quantization: null, family: null }
 		]);
 	});
 
@@ -158,5 +170,151 @@ describe('client Ollama : chatJson', () => {
 		expect(await first).toEqual({ title: 'un' });
 		expect(await second).toEqual({ title: 'deux' });
 		expect(events).toEqual(['fetch1', 'fetch2']);
+	});
+});
+
+describe('client Ollama : deleteModel', () => {
+	it('envoie DELETE /api/delete avec le modèle et renvoie true', async () => {
+		const fetchMock = vi.fn(async (..._args: unknown[]) => json({}));
+		vi.stubGlobal('fetch', fetchMock);
+		const { deleteModel } = await load();
+		expect(await deleteModel('m1')).toBe(true);
+		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+		expect(url).toBe('http://ollama:11434/api/delete');
+		expect(init.method).toBe('DELETE');
+		expect(JSON.parse(init.body as string)).toEqual({ model: 'm1' });
+	});
+
+	it('renvoie false sur un statut d’erreur, une erreur réseau ou sans OLLAMA_URL', async () => {
+		const { deleteModel } = await load();
+		vi.stubGlobal('fetch', vi.fn(async () => json({}, { ok: false, status: 404 })));
+		expect(await deleteModel('m1')).toBe(false);
+		vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('down'); }));
+		expect(await deleteModel('m1')).toBe(false);
+		const fetchMock = vi.fn();
+		vi.stubGlobal('fetch', fetchMock);
+		delete process.env.OLLAMA_URL;
+		expect(await deleteModel('m1')).toBe(false);
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+});
+
+/** A pull response whose stream stays open until `finish`, and fails when the signal is aborted. */
+function controlledPull() {
+	let controller!: ReadableStreamDefaultController<Uint8Array>;
+	const state = { signal: undefined as AbortSignal | undefined, calls: 0 };
+	const encoder = new TextEncoder();
+	const response = (signal?: AbortSignal | null) => {
+		state.signal = signal ?? undefined;
+		state.calls++;
+		const body = new ReadableStream<Uint8Array>({
+			start(c) {
+				controller = c;
+				signal?.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError')));
+			}
+		});
+		return { ok: true, status: 200, body } as Response;
+	};
+	return {
+		state,
+		response,
+		send: (line: unknown) => controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`)),
+		finish: () => controller.close()
+	};
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+const tags = (digest: string | null) => json({ models: [{ name: 'm1:latest', size: 1, ...(digest ? { digest } : {}) }] });
+
+describe('client Ollama : téléchargements', () => {
+	it('un téléchargement sans digest est une installation, terminée en done avec changed null', async () => {
+		const pullBody = controlledPull();
+		vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.endsWith('/api/pull') ? pullBody.response(init?.signal) : tags('d1'))));
+		const { startPull, pullStatus } = await load();
+		expect(startPull('m1')).toBe(true);
+		expect(startPull('m2')).toBe(false);
+		await settle();
+		pullBody.send({ status: 'downloading', total: 100, completed: 40 });
+		await settle();
+		expect(pullStatus()).toMatchObject({ name: 'm1', kind: 'install', status: 'running', completed: 40, total: 100, changed: null });
+		pullBody.finish();
+		await settle();
+		expect(pullStatus()).toMatchObject({ status: 'done', kind: 'install', changed: null });
+	});
+
+	it('une mise à jour compare le digest relu : changed true si différent, false si identique', async () => {
+		for (const [after, expected] of [['d2', true], ['d1', false]] as const) {
+			const pullBody = controlledPull();
+			vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.endsWith('/api/pull') ? pullBody.response(init?.signal) : tags(after))));
+			const { startPull, pullStatus } = await load();
+			expect(startPull('m1', 'd1')).toBe(true);
+			await settle();
+			pullBody.finish();
+			await settle();
+			expect(pullStatus()).toMatchObject({ status: 'done', kind: 'update', changed: expected });
+		}
+	});
+
+	it('changed reste null quand un digest est inconnu', async () => {
+		const pullBody = controlledPull();
+		vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.endsWith('/api/pull') ? pullBody.response(init?.signal) : tags(null))));
+		const { startPull, pullStatus } = await load();
+		startPull('m1', 'd1');
+		await settle();
+		pullBody.finish();
+		await settle();
+		expect(pullStatus()).toMatchObject({ status: 'done', kind: 'update', changed: null });
+	});
+
+	it('cancelPull interrompt la requête, passe en cancelled et le reste', async () => {
+		const pullBody = controlledPull();
+		vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => pullBody.response(init?.signal)));
+		const { startPull, cancelPull, pullStatus } = await load();
+		startPull('m1');
+		await settle();
+		expect(cancelPull('m1')).toBe(true);
+		expect(pullStatus()?.status).toBe('cancelled');
+		expect(pullBody.state.signal?.aborted).toBe(true);
+		await settle();
+		expect(pullStatus()).toMatchObject({ status: 'cancelled', error: null });
+	});
+
+	it('cancelPull renvoie false sans téléchargement en cours pour ce nom', async () => {
+		const pullBody = controlledPull();
+		vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => pullBody.response(init?.signal)));
+		const { startPull, cancelPull } = await load();
+		expect(cancelPull('m1')).toBe(false);
+		startPull('m1');
+		await settle();
+		expect(cancelPull('autre')).toBe(false);
+	});
+
+	it('un nouveau téléchargement peut démarrer tout de suite et l’ancien annulé ne touche plus à l’état', async () => {
+		const first = controlledPull();
+		const second = controlledPull();
+		let n = 0;
+		vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => (++n === 1 ? first : second).response(init?.signal)));
+		const { startPull, cancelPull, pullStatus } = await load();
+		startPull('m1');
+		await settle();
+		cancelPull('m1');
+		expect(startPull('m2')).toBe(true);
+		await settle();
+		expect(first.state.signal?.aborted).toBe(true);
+		await settle();
+		expect(pullStatus()).toMatchObject({ name: 'm2', status: 'running', error: null });
+	});
+
+	it('forgetPull efface un état terminé mais pas un téléchargement en cours', async () => {
+		const pullBody = controlledPull();
+		vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.endsWith('/api/pull') ? pullBody.response(init?.signal) : tags('d1'))));
+		const { startPull, forgetPull, pullStatus } = await load();
+		startPull('m1');
+		await settle();
+		forgetPull('m1');
+		expect(pullStatus()?.status).toBe('running');
+		pullBody.finish();
+		await settle();
+		forgetPull('m1');
+		expect(pullStatus()).toBeNull();
 	});
 });

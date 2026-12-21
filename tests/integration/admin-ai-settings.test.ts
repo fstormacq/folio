@@ -29,7 +29,7 @@ afterEach(async () => {
 
 const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body }) as Response;
 
-async function setup(options: { url?: string | null; fetchImpl?: (url: string) => Promise<Response> } = {}) {
+async function setup(options: { url?: string | null; fetchImpl?: (url: string, init?: RequestInit) => Promise<Response> } = {}) {
 	temporaryDirectory = await mkdtemp(join(tmpdir(), 'folio-ai-test-'));
 	const path = join(temporaryDirectory, 'app.sqlite');
 	const migrationDatabase = new Database(path);
@@ -55,12 +55,30 @@ async function setup(options: { url?: string | null; fetchImpl?: (url: string) =
 	closeDatabase = () => sqlite.close();
 	const admin = { id: 'a', role: 'admin', username: 'admin' };
 	const user = { id: 'u', role: 'user', username: 'user' };
-	const call = (name: 'saveSettings' | 'pullModel' | 'clearCache' | 'testModel', who: unknown, fields: Record<string, string> = {}) => {
+	const call = (name: 'saveSettings' | 'pullModel' | 'clearCache' | 'testModel' | 'deleteModel' | 'updateModel' | 'cancelPull', who: unknown, fields: Record<string, string> = {}) => {
 		const request = new Request('http://localhost/admin/ia', { method: 'POST', body: new URLSearchParams(fields) });
 		return page.actions[name]!({ request, locals: { user: who } } as never) as Promise<any>;
 	};
 	return { page, settings, admin, user, call, fetchMock };
 }
+
+const ndjson = (lines: unknown[] = []) => new ReadableStream<Uint8Array>({ start(c) { for (const line of lines) c.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`)); } });
+/** Fake Ollama: m1 (loaded in RAM) and m2 installed; a pull stays open until its signal is aborted. */
+function fakeOllama(options: { deleteOk?: boolean; loaded?: string[]; models?: string[] } = {}) {
+	const names = options.models ?? ['m1', 'm2'];
+	return async (url: string, init?: RequestInit) => {
+		if (url.endsWith('/api/tags')) return ok({ models: names.map((name) => ({ name, size: 10, digest: `d-${name}` })) });
+		if (url.endsWith('/api/ps')) return ok({ models: (options.loaded ?? []).map((name) => ({ name, size: 10 })) });
+		if (url.endsWith('/api/delete')) return { ok: options.deleteOk ?? true, status: options.deleteOk === false ? 500 : 200, json: async () => ({}) } as Response;
+		if (url.endsWith('/api/pull')) {
+			const body = new ReadableStream<Uint8Array>({ start(c) { init?.signal?.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError'))); } });
+			return { ok: true, status: 200, body } as Response;
+		}
+		if (url.endsWith('/api/generate')) return ok({});
+		return ok({ message: { content: JSON.stringify({ title: 'Courage', body: 'Tu avances.', exams: [] }) } });
+	};
+}
+const callsTo = (t: { fetchMock: { mock: { calls: unknown[][] } } }, suffix: string) => t.fetchMock.mock.calls.filter(([url]) => String(url).endsWith(suffix));
 
 const save = { enabled: 'on', sessionMessagesEnabled: 'on', sessionMessagesModel: 'm1' };
 
@@ -68,7 +86,7 @@ describe('administration IA : accès', () => {
 	it('refuse un utilisateur non admin (403) pour le chargement et les actions', async () => {
 		const t = await setup();
 		await expect(Promise.resolve().then(() => t.page.load({ locals: { user: t.user } } as never))).rejects.toMatchObject({ status: 403 });
-		for (const name of ['saveSettings', 'pullModel', 'clearCache', 'testModel'] as const) {
+		for (const name of ['saveSettings', 'pullModel', 'clearCache', 'testModel', 'deleteModel', 'updateModel', 'cancelPull'] as const) {
 			await expect(t.call(name, t.user, save)).rejects.toMatchObject({ status: 403 });
 		}
 	});
@@ -122,7 +140,7 @@ describe('administration IA : autres actions', () => {
 			expect(result.status).toBe(409);
 			expect(result.data.error).toContain('déjà installé');
 		}
-		expect(t.fetchMock.mock.calls.some(([url]: [string]) => String(url).endsWith('/api/pull'))).toBe(false);
+		expect(t.fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/pull'))).toBe(false);
 	});
 
 
@@ -140,5 +158,123 @@ describe('administration IA : autres actions', () => {
 		expect(result.test.text).toContain('Courage');
 		expect(result.test.model).toBe('m1');
 		expect(typeof result.test.seconds).toBe('number');
+	});
+});
+
+describe('administration IA : deleteModel', () => {
+	const saveBoth = { enabled: 'on', sessionMessagesEnabled: 'on', sessionMessagesModel: 'm1', courseAnalysisEnabled: 'on', courseAnalysisModel: 'm2' };
+
+	it('renvoie 502 si Ollama est injoignable et 404 si le modèle n’est pas installé', async () => {
+		let t = await setup({ fetchImpl: async () => { throw new Error('down'); } });
+		expect((await t.call('deleteModel', t.admin, { name: 'm1' })).status).toBe(502);
+		closeDatabase?.(); closeDatabase = null;
+		t = await setup();
+		expect((await t.call('deleteModel', t.admin, { name: 'inconnu' })).status).toBe(404);
+		expect(callsTo(t, '/api/delete')).toHaveLength(0);
+	});
+
+	it('renvoie 409 pendant le téléchargement ou la mise à jour de ce modèle', async () => {
+		const t = await setup({ fetchImpl: fakeOllama() });
+		expect((await t.call('updateModel', t.admin, { name: 'm1' })).ok).toBe(true);
+		const result = await t.call('deleteModel', t.admin, { name: 'M1:latest' });
+		expect(result.status).toBe(409);
+		expect(callsTo(t, '/api/delete')).toHaveLength(0);
+		await t.call('cancelPull', t.admin, { name: 'm1' });
+	});
+
+	it('supprime le modèle, remet à null les fonctions qui l’utilisaient et garde le reste et le cache', async () => {
+		const t = await setup({ fetchImpl: fakeOllama() });
+		await t.call('saveSettings', t.admin, saveBoth);
+		const { sqlite } = await import('../../src/lib/server/db');
+		sqlite.pragma('foreign_keys = OFF');
+		sqlite.prepare("INSERT INTO ai_insights (user_id, kind, subject_id, input_hash, model, content_json, created_at) VALUES ('u', 'course', 'c', 'h', 'm1', '{}', '2027-01-01')").run();
+		const result = await t.call('deleteModel', t.admin, { name: 'm1' });
+		expect(result).toMatchObject({ ok: true });
+		expect(typeof result.message).toBe('string');
+		const [, init] = callsTo(t, '/api/delete')[0] as [string, RequestInit];
+		expect(init.method).toBe('DELETE');
+		expect(JSON.parse(init.body as string)).toEqual({ model: 'm1' });
+		const settings = t.settings.getAiSettings();
+		expect(settings.sessionMessages).toEqual({ enabled: true, model: null });
+		expect(settings.courseAnalysis).toEqual({ enabled: true, model: 'm2' });
+		expect(settings.enabled).toBe(true);
+		const { insightCount } = await import('../../src/lib/server/services/insights');
+		expect(insightCount()).toBe(1);
+	});
+
+	it('décharge d’abord le modèle quand /api/ps le liste, sinon n’appelle pas /api/generate', async () => {
+		let t = await setup({ fetchImpl: fakeOllama({ loaded: ['m1:latest'] }) });
+		await t.call('deleteModel', t.admin, { name: 'm1' });
+		const generate = callsTo(t, '/api/generate');
+		expect(generate).toHaveLength(1);
+		expect(JSON.parse((generate[0][1] as RequestInit).body as string)).toMatchObject({ model: 'm1', keep_alive: 0 });
+		const order = t.fetchMock.mock.calls.map(([url]) => String(url).split('/api/')[1]);
+		expect(order.indexOf('generate')).toBeLessThan(order.indexOf('delete'));
+		closeDatabase?.(); closeDatabase = null;
+		t = await setup({ fetchImpl: fakeOllama() });
+		await t.call('deleteModel', t.admin, { name: 'm1' });
+		expect(callsTo(t, '/api/generate')).toHaveLength(0);
+	});
+
+	it('renvoie 502 si la suppression échoue, sans toucher aux réglages', async () => {
+		const t = await setup({ fetchImpl: fakeOllama({ deleteOk: false }) });
+		await t.call('saveSettings', t.admin, saveBoth);
+		const before = structuredClone(t.settings.getAiSettings());
+		expect((await t.call('deleteModel', t.admin, { name: 'm1' })).status).toBe(502);
+		expect(t.settings.getAiSettings()).toEqual(before);
+	});
+});
+
+describe('administration IA : updateModel et cancelPull', () => {
+	it('updateModel renvoie 502, 404 ou 409 selon le cas', async () => {
+		let t = await setup({ fetchImpl: async () => { throw new Error('down'); } });
+		expect((await t.call('updateModel', t.admin, { name: 'm1' })).status).toBe(502);
+		closeDatabase?.(); closeDatabase = null;
+		t = await setup({ fetchImpl: fakeOllama() });
+		expect((await t.call('updateModel', t.admin, { name: 'inconnu' })).status).toBe(404);
+		expect((await t.call('updateModel', t.admin, { name: 'm1' })).ok).toBe(true);
+		expect((await t.call('updateModel', t.admin, { name: 'm2' })).status).toBe(409);
+		await t.call('cancelPull', t.admin, { name: 'm1' });
+	});
+
+	it('updateModel lance le téléchargement du nom installé, en mise à jour', async () => {
+		const t = await setup({ fetchImpl: fakeOllama({ models: ['m1:latest'] }) });
+		const result = await t.call('updateModel', t.admin, { name: 'm1' });
+		expect(result).toMatchObject({ ok: true });
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		const [pull] = callsTo(t, '/api/pull') as [string, RequestInit][];
+		expect(JSON.parse(pull[1].body as string)).toMatchObject({ model: 'm1:latest' });
+		const data = (await t.page.load({ locals: { user: t.admin } } as never)) as any;
+		expect(data.pull).toMatchObject({ kind: 'update', status: 'running' });
+		await t.call('cancelPull', t.admin, { name: 'm1' });
+	});
+
+	it('cancelPull renvoie 409 sans téléchargement correspondant, sinon annule', async () => {
+		const t = await setup({ fetchImpl: fakeOllama() });
+		expect((await t.call('cancelPull', t.admin, { name: 'm1' })).status).toBe(409);
+		await t.call('updateModel', t.admin, { name: 'm1' });
+		expect((await t.call('cancelPull', t.admin, { name: 'm2' })).status).toBe(409);
+		expect((await t.call('cancelPull', t.admin, { name: 'm1' })).ok).toBe(true);
+		const data = (await t.page.load({ locals: { user: t.admin } } as never)) as any;
+		expect(data.pull.status).toBe('cancelled');
+	});
+});
+
+describe('administration IA : comparaison de modèles', () => {
+	it('refuse (400) un modèle comparé non installé', async () => {
+		const t = await setup({ fetchImpl: fakeOllama() });
+		expect((await t.call('testModel', t.admin, { feature: 'sessionMessages', model: 'inconnu' })).status).toBe(400);
+		expect(callsTo(t, '/api/chat')).toHaveLength(0);
+	});
+
+	it('utilise le modèle comparé avec keep_alive 0 et renvoie test { feature, model, seconds, text }', async () => {
+		const t = await setup({ fetchImpl: fakeOllama() });
+		const result = await t.call('testModel', t.admin, { feature: 'sessionMessages', model: 'm2' });
+		expect(result.ok).toBe(true);
+		expect(result.test).toMatchObject({ feature: 'sessionMessages', model: 'm2' });
+		expect(typeof result.test.seconds).toBe('number');
+		expect(result.test.text).toContain('Courage');
+		const body = JSON.parse((callsTo(t, '/api/chat')[0][1] as RequestInit).body as string);
+		expect(body).toMatchObject({ model: 'm2', keep_alive: '0' });
 	});
 });

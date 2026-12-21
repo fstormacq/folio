@@ -1,16 +1,20 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { deserialize, enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
+	import AiText from '$lib/components/AiText.svelte';
+	import AiWriting from '$lib/components/AiWriting.svelte';
+	import ConfirmButton from '$lib/components/ConfirmButton.svelte';
+	import Sheet from '$lib/components/Sheet.svelte';
 	import { submit } from '$lib/client/forms';
-	import { plural } from '$lib/format';
+	import { formatLongDate, plural } from '$lib/format';
 	import type { SubmitFunction } from '@sveltejs/kit';
 
 	let { data, form } = $props();
 
 	type Feature = 'sessionMessages' | 'courseAnalysis';
-	const features: { key: Feature; label: string; hint: string }[] = [
-		{ key: 'sessionMessages', label: 'Messages d’examens', hint: 'Message de session et conseil pour chaque examen à venir, sur la page Examens.' },
-		{ key: 'courseAnalysis', label: 'Analyse des cours', hint: 'Résumé de l’avancement et prochaine étape, sur la page de chaque cours.' }
+	const features: { key: Feature; label: string; short: string; hint: string }[] = [
+		{ key: 'sessionMessages', label: 'Messages d’examens', short: 'Examens', hint: 'Message de session et conseil pour chaque examen à venir, sur la page Examens.' },
+		{ key: 'courseAnalysis', label: 'Analyse des cours', short: 'Cours', hint: 'Résumé de l’avancement et prochaine étape, sur la page de chaque cours.' }
 	];
 	const suggestions = ['qwen2.5:3b', 'gemma3:4b', 'llama3.2:3b'];
 	const keepAliveLabels = { '0': 'Aussitôt', '1m': '1 min', '5m': '5 min', '30m': '30 min' } as const;
@@ -19,7 +23,34 @@
 	const sizeFormat = new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 1 });
 	const size = (bytes: number) => (bytes >= 1e9 ? `${sizeFormat.format(bytes / 1e9)} Go` : `${sizeFormat.format(bytes / 1e6)} Mo`);
 	const normalize = (name: string) => (name.trim().toLowerCase().includes(':') ? name.trim().toLowerCase() : `${name.trim().toLowerCase()}:latest`);
-	const installed = (name: string | null) => name !== null && name.trim() !== '' && data.models.some((model) => normalize(model.name) === normalize(name));
+	const same = (a: string, b: string) => normalize(a) === normalize(b);
+	const installed = (name: string | null) => name !== null && name.trim() !== '' && data.models.some((model) => same(model.name, name));
+	const totalSize = $derived(data.models.reduce((sum, model) => sum + model.size, 0));
+
+	/** Features that would use this model, directly or as the default one. */
+	const usersOf = (name: string) => features.filter(({ key }) => {
+		const model = data.settings[key].model ?? data.defaultModel;
+		return model !== null && same(model, name);
+	});
+	const isDefault = (name: string) => data.defaultModel !== null && same(data.defaultModel, name);
+	const usage = (name: string) => [...(isDefault(name) ? ['Par défaut'] : []), ...usersOf(name).map((feature) => feature.label)].join(', ') || 'Inutilisé';
+	/** "4.3B" → "4,3 milliards" */
+	const parameters = (value: string) => {
+		const match = /^([\d.]+)([BM])$/i.exec(value);
+		return match ? `${sizeFormat.format(Number(match[1]))} ${match[2].toUpperCase() === 'B' ? 'milliards' : 'millions'}` : value;
+	};
+
+	let managedName = $state<string | null>(null);
+	let manageOpen = $state(false);
+	const managed = $derived(data.models.find((model) => model.name === managedName) ?? null);
+
+	function deleteMessage(name: string, bytes: number) {
+		const used = usersOf(name);
+		const intro = `Le modèle sera effacé du serveur (${size(bytes)}). Tu pourras le télécharger à nouveau.`;
+		if (!used.length) return intro;
+		const fallback = !isDefault(name) && installed(data.defaultModel) ? `le modèle par défaut (${data.defaultModel}) prendra le relais` : 'Folio affichera ses messages habituels tant qu’aucun autre modèle n’est choisi';
+		return `${intro} Il est utilisé pour : ${used.map((feature) => feature.label).join(', ')} ; ${fallback}.`;
+	}
 
 	const status = $derived(!data.configured ? 'Non configurée sur ce serveur' : data.reachable ? `Ollama connecté, ${plural(data.models.length, 'modèle')}` : 'Ollama injoignable');
 	const pullPercent = $derived(data.pull?.total ? Math.round(((data.pull.completed ?? 0) / data.pull.total) * 100) : null);
@@ -45,6 +76,43 @@
 			}
 		};
 	};
+
+	type Comparison = { model: string; state: 'waiting' | 'writing' | 'done' | 'error'; text: string; seconds: number };
+	let compareFeature = $state<Feature>('sessionMessages');
+	let pickedA = $state<string | null>(null);
+	let pickedB = $state<string | null>(null);
+	// Picks fall back to the first two models, also when a picked one gets deleted.
+	const compareA = $derived(pickedA && installed(pickedA) ? pickedA : (data.models[0]?.name ?? ''));
+	const compareB = $derived(pickedB && installed(pickedB) ? pickedB : (data.models.find((model) => model.name !== compareA)?.name ?? ''));
+	let comparisons = $state<Comparison[]>([]);
+	const comparing = $derived(comparisons.some((item) => item.state === 'waiting' || item.state === 'writing'));
+
+	/** One request per model, one after the other: each text shows up as soon as it is ready. */
+	async function compare() {
+		const feature = compareFeature;
+		comparisons = [compareA, compareB].map((model) => ({ model, state: 'waiting', text: '', seconds: 0 }));
+		for (const item of comparisons) {
+			item.state = 'writing';
+			try {
+				const body = new FormData();
+				body.append('feature', feature);
+				body.append('model', item.model);
+				const response = await fetch('?/testModel', { method: 'POST', body, headers: { 'x-sveltekit-action': 'true' } });
+				const result = deserialize<{ test: { text: string; seconds: number } }, { error?: string }>(await response.text());
+				if (result.type === 'success' && result.data) {
+					item.text = result.data.test.text;
+					item.seconds = result.data.test.seconds;
+					item.state = 'done';
+				} else {
+					item.text = (result.type === 'failure' && result.data?.error) || 'Le test a échoué.';
+					item.state = 'error';
+				}
+			} catch {
+				item.text = 'Connexion interrompue pendant le test.';
+				item.state = 'error';
+			}
+		}
+	}
 
 	// Follow a running download.
 	$effect(() => {
@@ -117,12 +185,14 @@
 					</div>
 					<div class="setting">
 						<span class="setting-label secondary">Essai sur des données fictives</span>
-						<button class="btn small secondary" type="submit" formaction="?/testModel" name="feature" value={feature.key} disabled={testing !== null || !data.reachable}>{testing === feature.key ? 'Rédaction…' : 'Tester'}</button>
+						<button class="btn small secondary" type="submit" formaction="?/testModel" name="feature" value={feature.key} disabled={testing !== null || comparing || !data.reachable}>Tester</button>
 					</div>
 				</div>
-				{#if form?.test?.feature === feature.key}
+				{#if testing === feature.key}
+					<div class="test-result" role="status"><AiWriting label="Rédaction de l’essai…" lines={2} /></div>
+				{:else if form?.test?.feature === feature.key}
 					<blockquote class="test-result">
-						<p>{form.test.text}</p>
+						<p><AiText text={form.test.text} animate /></p>
 						<footer>{form.test.model}, {sizeFormat.format(form.test.seconds)} s</footer>
 					</blockquote>
 				{/if}
@@ -145,14 +215,18 @@
 			</div>
 		{/if}
 
-		<h2 class="group-title">Modèles installés</h2>
+		<h2 class="group-title split">Modèles installés{#if data.models.length}<span class="total">{size(totalSize)} au total</span>{/if}</h2>
 		<div class="settings">
 			<div class="group">
 				{#each data.models as model (model.name)}
-					<div class="setting model">
-						<span class="setting-label">{model.name}</span>
-						<span class="meta">{size(model.size)}</span>
-					</div>
+					<button type="button" class="setting model" aria-haspopup="dialog" onclick={() => { managedName = model.name; manageOpen = true; }}>
+						<span class="copy">
+							<span class="setting-label">{model.name}</span>
+							<span class="meta">{usage(model.name)}</span>
+						</span>
+						<span class="meta numeric">{size(model.size)}</span>
+						<svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+					</button>
 				{:else}
 					<div class="setting"><span class="setting-label secondary">{data.reachable ? 'Aucun modèle installé.' : 'Liste indisponible.'}</span></div>
 				{/each}
@@ -165,12 +239,20 @@
 			{#if data.pull}
 				<div class="pull-status" role="status">
 					{#if data.pull.status === 'running'}
-						<span>Téléchargement de {data.pull.name}{pullPercent !== null ? ` : ${pullPercent} %` : '…'}</span>
+						<div class="pull-line">
+							<span>{data.pull.kind === 'update' ? 'Mise à jour' : 'Téléchargement'} de {data.pull.name}{pullPercent !== null ? ` : ${pullPercent} %` : '…'}</span>
+							<form method="POST" action="?/cancelPull" use:enhance={submit()}>
+								<input type="hidden" name="name" value={data.pull.name} />
+								<button class="link" type="submit">Annuler</button>
+							</form>
+						</div>
 						<span class="meter"><span style={`width: ${pullPercent ?? 4}%`}></span></span>
 					{:else if data.pull.status === 'done'}
-						<span class="ok">{data.pull.name} est installé.</span>
+						<span class="ok">{data.pull.name} {data.pull.kind === 'install' ? 'est installé' : data.pull.changed === false ? 'était déjà à jour' : data.pull.changed ? 'a été mis à jour' : 'est à jour'}.</span>
+					{:else if data.pull.status === 'cancelled'}
+						<span class="secondary">{data.pull.kind === 'update' ? 'Mise à jour' : 'Téléchargement'} de {data.pull.name} annulé{data.pull.kind === 'update' ? 'e' : ''}.</span>
 					{:else}
-						<span class="warn">Échec du téléchargement de {data.pull.name} : {data.pull.error}</span>
+						<span class="warn">Échec {data.pull.kind === 'update' ? 'de la mise à jour' : 'du téléchargement'} de {data.pull.name} : {data.pull.error}</span>
 					{/if}
 				</div>
 			{/if}
@@ -180,6 +262,55 @@
 				Un modèle de 3 à 4 milliards de paramètres occupe 2 à 3 Go et tourne sans carte graphique.
 			</p>
 		</div>
+
+		{#if data.models.length > 1}
+			<h2 class="group-title">Comparer deux modèles</h2>
+			<div class="settings">
+				<div class="group">
+					<div class="setting">
+						<span class="setting-label" id="compare-feature-label">Texte</span>
+						<div class="segmented compact" role="radiogroup" aria-labelledby="compare-feature-label">
+							{#each features as feature (feature.key)}
+								<label><input type="radio" name="compareFeature" value={feature.key} bind:group={compareFeature} disabled={comparing} /><span>{feature.short}</span></label>
+							{/each}
+						</div>
+					</div>
+					<div class="setting">
+						<label class="setting-label" for="compare-a">Premier modèle</label>
+						<select id="compare-a" bind:value={() => compareA, (value) => (pickedA = value)} disabled={comparing}>
+							{#each data.models as model (model.name)}<option value={model.name}>{model.name}</option>{/each}
+						</select>
+					</div>
+					<div class="setting">
+						<label class="setting-label" for="compare-b">Second modèle</label>
+						<select id="compare-b" bind:value={() => compareB, (value) => (pickedB = value)} disabled={comparing}>
+							{#each data.models as model (model.name)}<option value={model.name}>{model.name}</option>{/each}
+						</select>
+					</div>
+					<div class="setting">
+						<span class="setting-label secondary">Même essai fictif pour les deux</span>
+						<button class="btn small" type="button" onclick={compare} disabled={comparing || testing !== null || compareA === compareB}>Comparer</button>
+					</div>
+				</div>
+				{#if comparisons.length}
+					<div class="versus">
+						{#each comparisons as item, index (index)}
+							<article class="card card-pad" aria-busy={item.state === 'waiting' || item.state === 'writing'}>
+								<h3>{item.model}</h3>
+								<div aria-live="polite">
+									{#if item.state === 'waiting'}<p class="footnote">En attente du premier modèle.</p>
+									{:else if item.state === 'writing'}<AiWriting label="Rédaction…" lines={3} />
+									{:else if item.state === 'error'}<p class="warn">{item.text}</p>
+									{:else}<p><AiText text={item.text} animate /></p>{/if}
+								</div>
+								{#if item.state === 'done'}<p class="footnote numeric">{sizeFormat.format(item.seconds)} s</p>{/if}
+							</article>
+						{/each}
+					</div>
+				{/if}
+				<p class="group-footer">Les modèles écrivent l’un après l’autre. La durée comprend le chargement en mémoire, libérée après chaque texte.</p>
+			</div>
+		{/if}
 	{/if}
 
 	<h2 class="group-title">Cache</h2>
@@ -193,6 +324,42 @@
 		<p class="group-footer">Les textes sont réécrits automatiquement quand les données d’un cours ou de la session changent, au plus une fois par jour sinon.</p>
 	</div>
 </main>
+
+{#if managed}
+	{#key managed.name}
+		<Sheet bind:open={manageOpen} title={managed.name} subtitle={usage(managed.name)}>
+			<div class="settings">
+				<dl class="group details">
+					<div class="setting"><dt>Taille</dt><dd class="numeric">{size(managed.size)}</dd></div>
+					{#if managed.parameterSize}<div class="setting"><dt>Paramètres</dt><dd>{parameters(managed.parameterSize)}</dd></div>{/if}
+					{#if managed.quantization}<div class="setting"><dt>Quantification</dt><dd>{managed.quantization}</dd></div>{/if}
+					{#if managed.family}<div class="setting"><dt>Famille</dt><dd>{managed.family}</dd></div>{/if}
+					{#if managed.modifiedAt}<div class="setting"><dt>Installé ou mis à jour</dt><dd>{formatLongDate(managed.modifiedAt.slice(0, 10))}</dd></div>{/if}
+				</dl>
+				<p class="group-footer">Des modèles proches peuvent partager des fichiers : en supprimer un libère parfois moins que sa taille.</p>
+
+				<form method="POST" action="?/updateModel" class="group" use:enhance={submit({ onSuccess: () => (manageOpen = false) })}>
+					<input type="hidden" name="name" value={managed.name} />
+					<div class="setting">
+						<span class="setting-label">Dernière version</span>
+						<button class="btn small secondary" type="submit" disabled={data.pull?.status === 'running'}>Mettre à jour</button>
+					</div>
+				</form>
+				<p class="group-footer">Seules les parties modifiées sont téléchargées. Le modèle reste utilisable pendant ce temps.</p>
+
+				<ConfirmButton
+					action="?/deleteModel"
+					fields={{ name: managed.name }}
+					title={`Supprimer ${managed.name} ?`}
+					message={deleteMessage(managed.name, managed.size)}
+					confirmLabel="Supprimer"
+					label="Supprimer le modèle"
+					buttonClass="btn danger secondary block"
+				/>
+			</div>
+		</Sheet>
+	{/key}
+{/if}
 
 <style>
 	.narrow { width: min(680px, calc(100% - 40px)); }
@@ -208,14 +375,34 @@
 	.secondary { color: var(--text-secondary); }
 	select { max-width: 60%; height: 34px; }
 	.meta { color: var(--text-secondary); font-size: var(--text-footnote); }
+	.split { display: flex; justify-content: space-between; gap: 12px; }
+	.total { font-weight: 500; letter-spacing: 0; text-transform: none; }
+	.model { width: 100%; min-height: 56px; border: 0; background: transparent; text-align: left; transition: background var(--duration-fast) ease; }
+	.model:hover { background: var(--surface-secondary); }
+	.model:focus-visible { outline-offset: -3px; }
+	.copy { display: grid; flex: 1; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+	.chevron { width: 15px; height: 15px; flex: 0 0 15px; fill: none; stroke: var(--text-tertiary); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+	.details { margin: 0; }
+	.details dt { color: var(--text-secondary); }
+	.details dd { margin: 0; text-align: right; }
+	.pull-line { display: flex; justify-content: space-between; gap: 12px; }
+	.pull-line form { margin: 0; }
+	.versus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+	.versus article { display: grid; align-content: start; gap: 8px; padding: 16px; }
+	.versus h3 { font-size: var(--text-body); overflow-wrap: anywhere; }
+	.versus p { font-size: 14px; }
+	.versus .footnote { font-size: var(--text-footnote); }
 	.pull input { flex: 1; height: 34px; background: transparent; }
 	.pull-status { display: grid; gap: 6px; margin: 8px 14px 0; font-size: var(--text-footnote); }
 	.meter { display: block; height: 6px; overflow: hidden; border-radius: 99px; background: var(--fill); }
 	.meter span { display: block; height: 100%; background: var(--accent-action); transition: width var(--duration) var(--ease-out); }
 	.ok { color: var(--success); }
 	.warn { color: var(--warning); font-weight: 600; }
-	.test-result { display: grid; gap: 4px; margin: 8px 0 0; padding: 12px 14px; border-left: 3px solid var(--accent); border-radius: 10px; background: var(--accent-soft); }
+	.test-result { display: grid; gap: 4px; margin: 8px 0 0; padding: 12px 14px; border: 1px solid var(--material-border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-s); }
 	.test-result footer { color: var(--text-secondary); font-size: var(--text-caption); }
 	code { font-size: .92em; }
-	@media (max-width: 720px) { .narrow { width: calc(100% - 32px); } }
+	@media (max-width: 720px) {
+		.narrow { width: calc(100% - 32px); }
+		.versus { grid-template-columns: minmax(0, 1fr); }
+	}
 </style>

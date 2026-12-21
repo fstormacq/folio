@@ -180,8 +180,10 @@ export const aiSettingsInput = z.object({
 	courseAnalysisModel: z.union([z.literal(''), aiModelName]).optional().transform((value) => value || null)
 });
 export const aiPullInput = z.object({ name: aiModelName.min(1, 'Indique le nom du modèle.') });
-export const aiTestInput = z.object({ feature: z.enum(['sessionMessages', 'courseAnalysis']) });
-export const aiUnloadInput = z.object({ name: aiModelName });
+// Checked against the installed models, so any name Ollama reports is accepted.
+const installedModelName = z.string().trim().min(1).max(200);
+export const aiTestInput = z.object({ feature: z.enum(['sessionMessages', 'courseAnalysis']), model: installedModelName.optional() });
+export const aiModelInput = z.object({ name: installedModelName });
 
 export function formObject(form: FormData): Record<string, string> {
 	return Object.fromEntries([...form.entries()].map(([key, value]) => [key, String(value)]));
