@@ -222,13 +222,15 @@ function controlledPull() {
 		finish: () => controller.close()
 	};
 }
+const registry = 'https://registry.ollama.ai/';
+const noManifest = () => json({}, { ok: false, status: 404 });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 const tags = (digest: string | null) => json({ models: [{ name: 'm1:latest', size: 1, ...(digest ? { digest } : {}) }] });
 
 describe('client Ollama : téléchargements', () => {
 	it('un téléchargement sans digest est une installation, terminée en done avec changed null', async () => {
 		const pullBody = controlledPull();
-		vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.endsWith('/api/pull') ? pullBody.response(init?.signal) : tags('d1'))));
+		vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.startsWith(registry) ? noManifest() : url.endsWith('/api/pull') ? pullBody.response(init?.signal) : tags('d1'))));
 		const { startPull, pullStatus } = await load();
 		expect(startPull('m1')).toBe(true);
 		expect(startPull('m2')).toBe(false);
@@ -244,7 +246,7 @@ describe('client Ollama : téléchargements', () => {
 	it('une mise à jour compare le digest relu : changed true si différent, false si identique', async () => {
 		for (const [after, expected] of [['d2', true], ['d1', false]] as const) {
 			const pullBody = controlledPull();
-			vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.endsWith('/api/pull') ? pullBody.response(init?.signal) : tags(after))));
+			vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.startsWith(registry) ? noManifest() : url.endsWith('/api/pull') ? pullBody.response(init?.signal) : tags(after))));
 			const { startPull, pullStatus } = await load();
 			expect(startPull('m1', 'd1')).toBe(true);
 			await settle();
@@ -256,7 +258,7 @@ describe('client Ollama : téléchargements', () => {
 
 	it('changed reste null quand un digest est inconnu', async () => {
 		const pullBody = controlledPull();
-		vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.endsWith('/api/pull') ? pullBody.response(init?.signal) : tags(null))));
+		vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.startsWith(registry) ? noManifest() : url.endsWith('/api/pull') ? pullBody.response(init?.signal) : tags(null))));
 		const { startPull, pullStatus } = await load();
 		startPull('m1', 'd1');
 		await settle();
@@ -267,7 +269,7 @@ describe('client Ollama : téléchargements', () => {
 
 	it('cancelPull interrompt la requête, passe en cancelled et le reste', async () => {
 		const pullBody = controlledPull();
-		vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => pullBody.response(init?.signal)));
+		vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.startsWith(registry) ? noManifest() : pullBody.response(init?.signal))));
 		const { startPull, cancelPull, pullStatus } = await load();
 		startPull('m1');
 		await settle();
@@ -280,7 +282,7 @@ describe('client Ollama : téléchargements', () => {
 
 	it('cancelPull renvoie false sans téléchargement en cours pour ce nom', async () => {
 		const pullBody = controlledPull();
-		vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => pullBody.response(init?.signal)));
+		vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.startsWith(registry) ? noManifest() : pullBody.response(init?.signal))));
 		const { startPull, cancelPull } = await load();
 		expect(cancelPull('m1')).toBe(false);
 		startPull('m1');
@@ -292,7 +294,7 @@ describe('client Ollama : téléchargements', () => {
 		const first = controlledPull();
 		const second = controlledPull();
 		let n = 0;
-		vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => (++n === 1 ? first : second).response(init?.signal)));
+		vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.startsWith(registry) ? noManifest() : (++n === 1 ? first : second).response(init?.signal))));
 		const { startPull, cancelPull, pullStatus } = await load();
 		startPull('m1');
 		await settle();
@@ -306,7 +308,7 @@ describe('client Ollama : téléchargements', () => {
 
 	it('forgetPull efface un état terminé mais pas un téléchargement en cours', async () => {
 		const pullBody = controlledPull();
-		vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.endsWith('/api/pull') ? pullBody.response(init?.signal) : tags('d1'))));
+		vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.startsWith(registry) ? noManifest() : url.endsWith('/api/pull') ? pullBody.response(init?.signal) : tags('d1'))));
 		const { startPull, forgetPull, pullStatus } = await load();
 		startPull('m1');
 		await settle();
@@ -316,5 +318,103 @@ describe('client Ollama : téléchargements', () => {
 		await settle();
 		forgetPull('m1');
 		expect(pullStatus()).toBeNull();
+	});
+});
+
+describe('client Ollama : manifestSize', () => {
+	it('déduit le dépôt et le tag du nom, et additionne la taille des couches', async () => {
+		const fetchMock = vi.fn(async (..._args: unknown[]) => json({ layers: [{ size: 600 }, { size: 1200 }, { size: 5 }] }));
+		vi.stubGlobal('fetch', fetchMock);
+		const { manifestSize } = await load();
+		expect(await manifestSize('qwen3.5:2b-q4_K_M')).toBe(1805);
+		expect(await manifestSize('user/model')).toBe(1805);
+		expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+			'https://registry.ollama.ai/v2/library/qwen3.5/manifests/2b-q4_K_M',
+			'https://registry.ollama.ai/v2/user/model/manifests/latest'
+		]);
+	});
+
+	it('renvoie null sans appeler fetch pour un autre registre', async () => {
+		const fetchMock = vi.fn();
+		vi.stubGlobal('fetch', fetchMock);
+		const { manifestSize } = await load();
+		expect(await manifestSize('hf.co/org/model')).toBeNull();
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it('renvoie null sur un statut non ok, une erreur réseau ou un corps invalide', async () => {
+		const { manifestSize } = await load();
+		vi.stubGlobal('fetch', vi.fn(async () => json({}, { ok: false, status: 404 })));
+		expect(await manifestSize('m1')).toBeNull();
+		vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('down'); }));
+		expect(await manifestSize('m1')).toBeNull();
+		vi.stubGlobal('fetch', vi.fn(async () => json({ layers: 'oops' })));
+		expect(await manifestSize('m1')).toBeNull();
+		vi.stubGlobal('fetch', vi.fn(async () => json({ layers: [] })));
+		expect(await manifestSize('m1')).toBeNull();
+	});
+});
+
+describe('client Ollama : progression sur plusieurs fichiers', () => {
+	async function start(manifest: number | null) {
+		const pullBody = controlledPull();
+		vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+			if (url.startsWith(registry)) return manifest ? json({ layers: [{ size: 600 }, { size: manifest - 600 }] }) : noManifest();
+			return pullBody.response(init?.signal);
+		}));
+		const { startPull, pullStatus } = await load();
+		startPull('m1');
+		await settle();
+		return { pullBody, pullStatus };
+	}
+	const projector = (completed: number) => ({ status: 'pulling aaa', digest: 'sha256:aaa', total: 600, completed });
+	const model = (completed: number) => ({ status: 'pulling bbb', digest: 'sha256:bbb', total: 1200, completed });
+
+	it('avec le manifeste, une seule barre : total connu dès le début, completed cumulé sans retour en arrière', async () => {
+		const { pullBody, pullStatus } = await start(1800);
+		expect(pullStatus()).toMatchObject({ phase: 'preparing' });
+		pullBody.send({ status: 'pulling manifest' });
+		await settle();
+		expect(pullStatus()).toMatchObject({ phase: 'preparing', total: null });
+		pullBody.send(projector(300));
+		await settle();
+		expect(pullStatus()).toMatchObject({ phase: 'downloading', total: 1800, completed: 300 });
+		pullBody.send(projector(600));
+		pullBody.send(model(0));
+		await settle();
+		expect(pullStatus()).toMatchObject({ total: 1800, completed: 600 });
+		pullBody.send(model(900));
+		await settle();
+		expect(pullStatus()).toMatchObject({ total: 1800, completed: 1500 });
+		pullBody.send(model(1200));
+		pullBody.send({ status: 'verifying sha256 digest' });
+		await settle();
+		expect(pullStatus()).toMatchObject({ phase: 'finishing', total: 1800, completed: 1800 });
+	});
+
+	it('sans manifeste, le total grandit jusqu’à 1800 et completed ne diminue jamais', async () => {
+		const { pullBody, pullStatus } = await start(null);
+		const seen: number[] = [];
+		const totals: number[] = [];
+		for (const line of [projector(300), projector(600), model(0), model(600), model(1200)]) {
+			pullBody.send(line);
+			await settle();
+			seen.push(pullStatus()!.completed!);
+			totals.push(pullStatus()!.total!);
+		}
+		expect(totals).toEqual([600, 600, 1800, 1800, 1800]);
+		expect(seen).toEqual([300, 600, 600, 1200, 1800]);
+		expect(seen).toEqual([...seen].sort((a, b) => a - b));
+	});
+
+	it('enchaîne les phases preparing, downloading puis finishing', async () => {
+		const { pullBody, pullStatus } = await start(null);
+		const phases = [pullStatus()!.phase];
+		for (const line of [{ status: 'pulling manifest' }, projector(10), { status: 'verifying sha256 digest' }, { status: 'writing manifest' }, { status: 'success' }]) {
+			pullBody.send(line);
+			await settle();
+			phases.push(pullStatus()!.phase);
+		}
+		expect(phases).toEqual(['preparing', 'preparing', 'downloading', 'finishing', 'finishing', 'finishing']);
 	});
 });

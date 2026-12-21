@@ -18,8 +18,8 @@
 	];
 	// All under 4 GB, with an explicit quantization: "qwen3.5:2b" alone is the heavier q8_0 build.
 	const suggestions = [
-		{ name: 'qwen3.5:4b-q4_K_M', note: '3,3 Go, le plus soigné' },
-		{ name: 'qwen3.5:2b-q4_K_M', note: '1,9 Go, le plus rapide' },
+		{ name: 'qwen3.5:2b-q4_K_M', note: '1,9 Go, rapide' },
+		{ name: 'qwen3.5:4b-q4_K_M', note: '3,3 Go, plus soigné' },
 		{ name: 'ministral-3:3b', note: '3 Go, de Mistral, bon en français' },
 		{ name: 'qwen3:4b-instruct', note: '2,5 Go' }
 	];
@@ -202,7 +202,7 @@
 						<footer>{form.test.model}, {sizeFormat.format(form.test.seconds)} s</footer>
 					</blockquote>
 				{/if}
-				<p class="group-footer">{feature.hint}{#if (current.model ?? data.defaultModel) && !installed(current.model ?? data.defaultModel) && data.reachable} <strong class="warn">Le modèle {current.model ?? data.defaultModel} n’est pas installé.</strong>{/if}</p>
+				<p class="group-footer">{feature.hint}{#if (current.model ?? data.defaultModel) && !installed(current.model ?? data.defaultModel) && data.reachable}{' '}<strong class="warn">Le modèle {current.model ?? data.defaultModel} n’est pas installé.</strong>{/if}</p>
 			{/each}
 		</form>
 
@@ -246,13 +246,19 @@
 				<div class="pull-status" role="status">
 					{#if data.pull.status === 'running'}
 						<div class="pull-line">
-							<span>{data.pull.kind === 'update' ? 'Mise à jour' : 'Téléchargement'} de {data.pull.name}{pullPercent !== null ? ` : ${pullPercent} %` : '…'}</span>
-							<form method="POST" action="?/cancelPull" use:enhance={submit()}>
-								<input type="hidden" name="name" value={data.pull.name} />
-								<button class="link" type="submit">Annuler</button>
-							</form>
+							<span>
+								{#if data.pull.phase === 'preparing'}Préparation {data.pull.kind === 'update' ? 'de la mise à jour' : 'du téléchargement'} de {data.pull.name}…
+								{:else if data.pull.phase === 'finishing'}Vérification et installation de {data.pull.name}…
+								{:else}{data.pull.kind === 'update' ? 'Mise à jour' : 'Téléchargement'} de {data.pull.name} : {pullPercent ?? 0} %<span class="meta numeric"> · {size(data.pull.completed ?? 0)} sur {size(data.pull.total ?? 0)}</span>{/if}
+							</span>
+							{#if data.pull.phase !== 'finishing'}
+								<form method="POST" action="?/cancelPull" use:enhance={submit()}>
+									<input type="hidden" name="name" value={data.pull.name} />
+									<button class="link" type="submit">Annuler</button>
+								</form>
+							{/if}
 						</div>
-						<span class="meter"><span style={`width: ${pullPercent ?? 4}%`}></span></span>
+						<span class="meter" class:indeterminate={data.pull.phase !== 'downloading'}><span style={data.pull.phase === 'downloading' ? `width: ${pullPercent ?? 0}%` : undefined}></span></span>
 					{:else if data.pull.status === 'done'}
 						<span class="ok">{data.pull.name} {data.pull.kind === 'install' ? 'est installé' : data.pull.changed === false ? 'était déjà à jour' : data.pull.changed ? 'a été mis à jour' : 'est à jour'}.</span>
 					{:else if data.pull.status === 'cancelled'}
@@ -402,6 +408,9 @@
 	.pull-status { display: grid; gap: 6px; margin: 8px 14px 0; font-size: var(--text-footnote); }
 	.meter { display: block; height: 6px; overflow: hidden; border-radius: 99px; background: var(--fill); }
 	.meter span { display: block; height: 100%; background: var(--accent-action); transition: width var(--duration) var(--ease-out); }
+	/* No byte count yet, or only checks left: a soft segment sliding back and forth. */
+	.meter.indeterminate span { width: 30%; border-radius: 99px; opacity: .7; animation: slide 1.4s var(--ease-out) infinite alternate; }
+	@keyframes slide { from { transform: translateX(-20%); } to { transform: translateX(253%); } }
 	.ok { color: var(--success); }
 	.warn { color: var(--warning); font-weight: 600; }
 	.test-result { display: grid; gap: 4px; margin: 8px 0 0; padding: 12px 14px; border: 1px solid var(--material-border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-s); }

@@ -36,7 +36,7 @@ Folio peut générer des messages d’encouragement pour les examens et analyser
 
 La fonction est désactivée tant que `OLLAMA_URL` n’est pas défini (`compose.yaml` le fixe à `http://ollama:11434` par défaut ; `AI_MODEL` donne le modèle par défaut). Même configurée, elle reste éteinte tant qu’un administrateur ne l’a pas activée dans la page **Réglages IA** (`/admin/ia`), où il choisit un modèle pour les messages d’examen et un autre pour l’analyse des cours. Cette page permet aussi de télécharger un modèle (et d’annuler le téléchargement), de gérer les modèles installés (taille, détails, mise à jour, suppression, espace total occupé), de comparer deux modèles sur le même échantillon fictif, de les tester et de vider le cache IA. Supprimer un modèle utilisé renvoie la fonction concernée au modèle par défaut.
 
-Modèles suggérés, tous sous 4 Go : `qwen3.5:4b-q4_K_M` (par défaut, 3,3 Go), `qwen3.5:2b-q4_K_M` (1,9 Go, le plus rapide), `ministral-3:3b` (3 Go, de Mistral, solide en français) et `qwen3:4b-instruct` (2,5 Go). Garde le suffixe de quantification : `qwen3.5:2b` seul pointe vers la version q8_0 (2,7 Go). Compte environ 1 à 2 Go de RAM de plus que la taille du modèle ; le processeur suffit et les résultats sont mis en cache. La page **Réglages IA** permet de comparer deux modèles sur le même texte avant de choisir. Si Ollama est injoignable, l’application revient à ses messages à base de règles.
+Modèles suggérés, tous sous 4 Go : `qwen3.5:2b-q4_K_M` (par défaut, 1,9 Go, rapide), `qwen3.5:4b-q4_K_M` (3,3 Go, plus soigné, plus lent sur processeur), `ministral-3:3b` (3 Go, de Mistral, solide en français) et `qwen3:4b-instruct` (2,5 Go). Garde le suffixe de quantification : `qwen3.5:2b` seul pointe vers la version q8_0 (2,7 Go). Compte environ 1 à 2 Go de RAM de plus que la taille du modèle ; le processeur suffit et les résultats sont mis en cache. La page **Réglages IA** permet de comparer deux modèles sur le même texte avant de choisir. Pendant un téléchargement, Folio lit la taille totale du modèle sur le registre public d’Ollama (seul son nom est envoyé), pour afficher une seule barre pour tous ses fichiers. Si Ollama est injoignable, l’application revient à ses messages à base de règles.
 
 **TrueNAS.** L’application personnalisée TrueNAS utilise son propre YAML Compose : le service `ollama`, son volume et les deux variables d’environnement doivent être ajoutés à la main dans la configuration de l’application.
 
@@ -45,7 +45,7 @@ services:
   app:
     environment:
       OLLAMA_URL: http://ollama:11434
-      AI_MODEL: qwen3.5:4b-q4_K_M
+      AI_MODEL: qwen3.5:2b-q4_K_M
     depends_on:
       - ollama
   ollama:

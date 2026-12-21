@@ -19,8 +19,11 @@ export type PullState = {
 	name: string;
 	kind: 'install' | 'update';
 	status: 'running' | 'done' | 'error' | 'cancelled';
-	/** Last status line reported by Ollama ("pulling manifest", "downloading"...). */
+	/** Last status line reported by Ollama ("pulling manifest", "verifying sha256 digest"...). */
 	detail: string | null;
+	/** Preparing: manifest, nothing received yet. Finishing: checks and install, after the last byte. */
+	phase: 'preparing' | 'downloading' | 'finishing';
+	/** Bytes over every file of the model (weights, vision projector...), not just the current one. */
 	completed: number | null;
 	total: number | null;
 	error: string | null;
@@ -240,7 +243,35 @@ export function pullStatus(): PullState | null {
 	return pull ? { ...pull } : null;
 }
 
-const pullLine = z.object({ status: z.string().optional(), error: z.string().optional(), completed: z.number().optional(), total: z.number().optional() });
+const pullLine = z.object({ status: z.string().optional(), digest: z.string().optional(), error: z.string().optional(), completed: z.number().optional(), total: z.number().optional() });
+
+const registryManifest = z.object({ layers: z.array(z.object({ size: z.number() })).min(1) });
+
+/**
+ * Total download size of a model from the public Ollama registry, or null (other registry, offline).
+ * Ollama reports progress one file at a time, so without it the total only grows as files start.
+ */
+export async function manifestSize(name: string): Promise<number | null> {
+	const [path, tag = 'latest'] = name.trim().split(':');
+	const segments = path?.split('/') ?? [];
+	// "hf.co/org/model" and other hosts: only registry.ollama.ai is known. A dot alone is fine ("qwen3.5").
+	if (!path || segments.length > 2 || (segments.length === 2 && segments[0].includes('.'))) return null;
+	const repository = path.includes('/') ? path : `library/${path}`;
+	try {
+		const response = await fetch(`https://registry.ollama.ai/v2/${repository}/manifests/${tag}`, {
+			headers: { accept: 'application/vnd.docker.distribution.manifest.v2+json' },
+			signal: AbortSignal.timeout(5_000)
+		});
+		if (!response.ok) return null;
+		const parsed = registryManifest.safeParse(await response.json());
+		return parsed.success ? parsed.data.layers.reduce((sum, layer) => sum + layer.size, 0) : null;
+	} catch {
+		return null;
+	}
+}
+
+/** Final steps Ollama reports once every byte is there. */
+const finishingStatus = /^(verifying|writing|removing|success)/i;
 
 /**
  * Starts downloading a model in the background. Returns false if another download is running.
@@ -251,11 +282,25 @@ export function startPull(name: string, previousDigest?: string | null): boolean
 	if (!base || pull?.status === 'running') return false;
 	const state: PullState = {
 		name, kind: previousDigest === undefined ? 'install' : 'update', status: 'running',
-		detail: null, completed: null, total: null, error: null, startedAt: new Date().toISOString(), changed: null
+		detail: null, phase: 'preparing', completed: null, total: null, error: null, startedAt: new Date().toISOString(), changed: null
 	};
 	const abort = new AbortController();
 	pull = state;
 	pullAbort = abort;
+	// Files seen so far, by digest: their bytes add up into one progress bar.
+	const files = new Map<string, { total: number; completed: number }>();
+	let expected: number | null = null;
+	const refresh = () => {
+		const values = [...files.values()];
+		if (!values.length) return;
+		const seen = values.reduce((sum, file) => sum + file.total, 0);
+		state.total = Math.max(seen, expected ?? 0);
+		state.completed = Math.min(values.reduce((sum, file) => sum + file.completed, 0), state.total);
+	};
+	void manifestSize(name).then((size) => {
+		expected = size;
+		refresh();
+	});
 	void (async () => {
 		try {
 			const response = await fetch(`${base}/api/pull`, {
@@ -281,9 +326,11 @@ export function startPull(name: string, previousDigest?: string | null): boolean
 					if (parsed.data.error) throw new Error(parsed.data.error);
 					state.detail = parsed.data.status ?? state.detail;
 					if (parsed.data.total) {
-						state.total = parsed.data.total;
-						state.completed = parsed.data.completed ?? 0;
+						files.set(parsed.data.digest ?? parsed.data.status ?? '', { total: parsed.data.total, completed: parsed.data.completed ?? 0 });
+						if (state.phase === 'preparing') state.phase = 'downloading';
+						refresh();
 					}
+					if (parsed.data.status && finishingStatus.test(parsed.data.status)) state.phase = 'finishing';
 				}
 			}
 			if (previousDigest) {

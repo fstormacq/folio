@@ -41,6 +41,7 @@ async function setup(options: { url?: string | null; fetchImpl?: (url: string, i
 	if (options.url === null) delete process.env.OLLAMA_URL;
 	else process.env.OLLAMA_URL = options.url ?? 'http://ollama:11434';
 	const fetchMock = vi.fn(options.fetchImpl ?? (async (url: string) => {
+		if (url.startsWith('https://registry.ollama.ai/')) return { ok: false, status: 404, json: async () => ({}) } as Response;
 		if (url.endsWith('/api/tags')) return ok({ models: [{ name: 'm1' }, { name: 'm2' }] });
 		return ok({ message: { content: JSON.stringify({ title: 'Courage', body: 'Tu avances.', exams: [] }) } });
 	}));
