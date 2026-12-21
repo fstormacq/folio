@@ -5,6 +5,7 @@
 	import AiWriting from '$lib/components/AiWriting.svelte';
 	import AiText from '$lib/components/AiText.svelte';
 	import { streamed } from '$lib/client/streamed.svelte';
+	import { sessionPhrases } from '$lib/client/writing-phrases';
 	import type { SessionInsight } from '$lib/types';
 
 	let { data } = $props();
@@ -81,7 +82,7 @@
 				{#if ai}
 					<span class="ai-badge"><span aria-hidden="true">✦</span> Écrit par l’IA locale</span>
 				{:else if aiSession.pending}
-					<span class="ai-badge" aria-hidden="true"><AiWriting label="Folio personnalise ce message…" /></span>
+					<span class="ai-badge" aria-hidden="true"><AiWriting label="Folio personnalise ce message…" phrases={sessionPhrases} /></span>
 				{/if}
 			</div>
 		</section>

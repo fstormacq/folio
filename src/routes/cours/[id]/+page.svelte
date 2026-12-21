@@ -13,6 +13,7 @@
 	import { submit } from '$lib/client/forms';
 	import { plural, splitPreview } from '$lib/format';
 	import { streamed } from '$lib/client/streamed.svelte';
+	import { coursePhrases } from '$lib/client/writing-phrases';
 	import type { CourseInsight } from '$lib/types';
 
 	let { data } = $props();
@@ -109,8 +110,11 @@
 						<span class="next-label" class:fade={aiCourse.live}>Prochaine étape</span>
 						<p><AiText text={aiCourse.value.nextStep} animate={aiCourse.live} /></p>
 					</div>
+					{#if aiCourse.value.aside}
+						<p class="aside" class:fade={aiCourse.live}><span aria-hidden="true">✦</span> {aiCourse.value.aside}</p>
+					{/if}
 				{:else}
-					<div class="writing"><AiWriting label="Rédaction de l’analyse…" lines={3} /></div>
+					<div class="writing"><AiWriting label="Rédaction de l’analyse…" lines={3} phrases={coursePhrases} /></div>
 				{/if}
 			</div>
 		</section>
@@ -241,8 +245,12 @@
 	.next-label { color: var(--text-secondary); font-size: var(--text-footnote); font-weight: 600; }
 	.next p { line-height: 1.45; }
 	.next-label.fade { animation: label-in var(--duration-slow) var(--ease-out) both; }
+	/* The model's own wink: last, quiet, after the reveal of the analysis. */
+	.aside { grid-column: 1 / -1; display: flex; gap: 6px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--separator); color: var(--text-secondary); font-size: var(--text-footnote); }
+	.aside span { color: var(--accent); }
+	.aside.fade { animation: label-in var(--duration-slow) var(--ease-out) 1.2s both; }
 	@keyframes label-in { from { opacity: 0; } }
-	@media (prefers-reduced-motion: reduce) { .next-label.fade { animation: none; } }
+	@media (prefers-reduced-motion: reduce) { .next-label.fade, .aside.fade { animation: none; } }
 	.danger-zone { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--separator); }
 	.paste-preview { display: grid; gap: 4px; max-height: 46dvh; margin: 0; padding: 12px 12px 12px 36px; overflow-y: auto; border-radius: var(--radius-m); background: var(--surface-secondary); }
 	@media (max-width: 860px) {

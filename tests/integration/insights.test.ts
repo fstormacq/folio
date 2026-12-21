@@ -99,6 +99,33 @@ describe('textes IA : cours', () => {
 		expect(t.fetchMock).toHaveBeenCalledTimes(1);
 	});
 
+	it('garde le clin d’œil valide, dans la réponse comme dans le cache', async () => {
+		const aside = 'Le kot peut attendre, ce chapitre non.';
+		const t = await setup(async () => chat({ summary: 'Bien parti', nextStep: 'Étudie le chapitre 3', aside }));
+		t.enable();
+		const course = makeCourse();
+		expect(await t.insights.courseInsight(t.userId, course, TODAY)).toEqual({ summary: 'Bien parti', nextStep: 'Étudie le chapitre 3', aside });
+		expect(t.insights.courseInsight(t.userId, course, TODAY)).toEqual({ summary: 'Bien parti', nextStep: 'Étudie le chapitre 3', aside });
+	});
+
+	it('écarte un clin d’œil invalide sans perdre l’analyse', async () => {
+		const t = await setup(async () => chat({ summary: 'Bien parti', nextStep: 'Étudie le chapitre 3', aside: 'Encore 3 chapitres !' }));
+		t.enable();
+		expect(await t.insights.courseInsight(t.userId, makeCourse(), TODAY)).toEqual({ summary: 'Bien parti', nextStep: 'Étudie le chapitre 3' });
+	});
+
+	it('relit une ancienne ligne de cache sans aside', async () => {
+		const t = await setup();
+		t.enable();
+		const course = makeCourse();
+		await t.insights.courseInsight(t.userId, course, TODAY);
+		t.db.update(t.schema.aiInsights).set({ contentJson: JSON.stringify({ summary: 'Ancien', nextStep: 'Ancien conseil' }) }).run();
+		const cached = t.insights.courseInsight(t.userId, course, TODAY);
+		expect(cached).not.toBeInstanceOf(Promise);
+		expect(cached).toEqual({ summary: 'Ancien', nextStep: 'Ancien conseil' });
+		expect(t.fetchMock).toHaveBeenCalledTimes(1);
+	});
+
 	it('régénère quand les faits changent', async () => {
 		const t = await setup();
 		t.enable();

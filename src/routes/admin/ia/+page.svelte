@@ -3,6 +3,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import AiText from '$lib/components/AiText.svelte';
 	import AiWriting from '$lib/components/AiWriting.svelte';
+	import { coursePhrases, sessionPhrases } from '$lib/client/writing-phrases';
 	import ConfirmButton from '$lib/components/ConfirmButton.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { submit } from '$lib/client/forms';
@@ -91,11 +92,14 @@
 	const compareA = $derived(pickedA && installed(pickedA) ? pickedA : (data.models[0]?.name ?? ''));
 	const compareB = $derived(pickedB && installed(pickedB) ? pickedB : (data.models.find((model) => model.name !== compareA)?.name ?? ''));
 	let comparisons = $state<Comparison[]>([]);
+	let comparedFeature = $state<Feature>('sessionMessages');
+	const phrasesFor = { sessionMessages: sessionPhrases, courseAnalysis: coursePhrases };
 	const comparing = $derived(comparisons.some((item) => item.state === 'waiting' || item.state === 'writing'));
 
 	/** One request per model, one after the other: each text shows up as soon as it is ready. */
 	async function compare() {
 		const feature = compareFeature;
+		comparedFeature = feature;
 		comparisons = [compareA, compareB].map((model) => ({ model, state: 'waiting', text: '', seconds: 0 }));
 		for (const item of comparisons) {
 			item.state = 'writing';
@@ -195,7 +199,7 @@
 					</div>
 				</div>
 				{#if testing === feature.key}
-					<div class="test-result" role="status"><AiWriting label="Rédaction de l’essai…" lines={2} /></div>
+					<div class="test-result" role="status"><AiWriting label="Rédaction de l’essai…" lines={2} phrases={phrasesFor[feature.key]} /></div>
 				{:else if form?.test?.feature === feature.key}
 					<blockquote class="test-result">
 						<p><AiText text={form.test.text} animate /></p>
@@ -311,7 +315,7 @@
 								<h3>{item.model}</h3>
 								<div aria-live="polite">
 									{#if item.state === 'waiting'}<p class="footnote">En attente du premier modèle.</p>
-									{:else if item.state === 'writing'}<AiWriting label="Rédaction…" lines={3} />
+									{:else if item.state === 'writing'}<AiWriting label="Rédaction…" lines={3} phrases={phrasesFor[comparedFeature]} />
 									{:else if item.state === 'error'}<p class="warn">{item.text}</p>
 									{:else}<p><AiText text={item.text} animate /></p>{/if}
 								</div>

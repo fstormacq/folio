@@ -71,4 +71,5 @@ export type Chapter = {
 
 /** Texts written by the local model (see services/insights.ts). */
 export type SessionInsight = { title: string; body: string; /** Course id → short line. */ exams: Record<string, string> };
-export type CourseInsight = { summary: string; nextStep: string };
+/** aside: an optional light remark from the model, shown under the analysis. */
+export type CourseInsight = { summary: string; nextStep: string; aside?: string };

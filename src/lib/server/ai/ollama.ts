@@ -145,7 +145,8 @@ async function chatOnce<T>(base: string, options: ChatJsonOptions<T>): Promise<C
 			body: JSON.stringify({
 				model: options.model,
 				stream: false,
-				format: z.toJSONSchema(options.schema),
+				// The shape the model must write: input side, so schemas may post-process (transform) the reply.
+				format: z.toJSONSchema(options.schema, { io: 'input' }),
 				keep_alive: options.keepAlive ?? '1m',
 				// Short texts: reasoning models would spend the whole token budget thinking.
 				think: false,

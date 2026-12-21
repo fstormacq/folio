@@ -100,6 +100,21 @@ describe('client Ollama : chatJson', () => {
 		expect(body.format.properties).toHaveProperty('title');
 	});
 
+	it('envoie un schéma JSON d’entrée pour un schéma avec transform, sans lever', async () => {
+		const withTransform = z.object({
+			summary: z.string(),
+			aside: z.string().transform((value) => (value.length < 10 ? value : undefined)).optional()
+		});
+		const fetchMock = vi.fn(async (..._args: unknown[]) => chat({ summary: 's', aside: 'court' }));
+		vi.stubGlobal('fetch', fetchMock);
+		const { chatJson } = await load();
+		expect(await chatJson(options({ schema: withTransform }))).toEqual({ summary: 's', aside: 'court' });
+		const body = JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string);
+		expect(body.format.properties.aside).toMatchObject({ type: 'string' });
+		expect(body.format.required ?? []).not.toContain('aside');
+		expect(body.format.required).toContain('summary');
+	});
+
 	it('renvoie null pour un JSON invalide, un schéma non respecté, un statut non ok ou une erreur réseau', async () => {
 		const { chatJson } = await load();
 		vi.stubGlobal('fetch', vi.fn(async () => chat('pas du json {')));

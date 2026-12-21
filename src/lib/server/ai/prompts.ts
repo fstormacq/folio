@@ -12,7 +12,7 @@ import { PASS_GRADE, type ExamSession, type SessionExam } from '$lib/server/doma
 import type { Chapter, CourseSummary } from '$lib/types';
 
 /** Bump when prompts or schemas change: every cached text is then regenerated. */
-export const PROMPT_VERSION = 5;
+export const PROMPT_VERSION = 6;
 
 const numberFormat = new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 1 });
 const dateFormat = new Intl.DateTimeFormat('fr-BE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
@@ -243,9 +243,19 @@ export function sessionPrompt(facts: SessionFacts) {
 	};
 }
 
+/**
+ * The wink is the only free text: a bad one is dropped, it never costs the analysis.
+ * No digits at all, so it cannot state a wrong number.
+ */
+const aside = z.string().transform((value) => {
+	const parsed = text(140).safeParse(value);
+	return parsed.success && !/\d/.test(parsed.data) ? parsed.data : undefined;
+});
+
 export const courseOutput = z.object({
 	summary: text(500),
-	nextStep: text(260)
+	nextStep: text(260),
+	aside: aside.optional()
 });
 export type CourseOutput = z.infer<typeof courseOutput>;
 
@@ -259,9 +269,10 @@ export function coursePrompt(facts: CourseFacts) {
 			'',
 			'Réponds en JSON :',
 			'- "summary" : 1 à 2 phrases qui reformulent ces faits, en me tutoyant ;',
-			'- "nextStep" : une phrase qui reformule ce conseil, en me tutoyant.'
+			'- "nextStep" : une phrase qui reformule ce conseil, en me tutoyant ;',
+			'- "aside" : un clin d’œil complice de 12 mots maximum, au ton léger, sur ce cours ou sur la vie étudiante (blocus, kot, guindailles, séries), qui me tutoie. Exception à la consigne de reformulation : ici seulement, tu peux plaisanter, mais sans chiffre, sans fait inventé, sans moquerie ni culpabilisation.'
 		].join('\n'),
-		maxTokens: 300
+		maxTokens: 360
 	};
 }
 

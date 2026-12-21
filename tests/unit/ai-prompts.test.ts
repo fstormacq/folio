@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { examSession, type ExamCourse } from '../../src/lib/server/domain/exam-session';
 import { planCourse } from '../../src/lib/server/domain/study-plan';
-import { courseFacts, inputHash, sessionFacts, sessionPrompt, sessionRefs } from '../../src/lib/server/ai/prompts';
+import { courseFacts, coursePrompt, inputHash, sessionFacts, sessionPrompt, sessionRefs } from '../../src/lib/server/ai/prompts';
 import type { CourseSummary } from '../../src/lib/types';
 
 const TODAY = '2027-01-08';
@@ -157,5 +157,47 @@ describe('garde-fou de style', () => {
 		expect(courseOutput.safeParse({ ...ok, nextStep: 'Ouvre Folio chaque soir.' }).success).toBe(false);
 		expect(courseOutput.safeParse({ ...ok, summary: 'Vous avez tout étudié.' }).success).toBe(false);
 		expect(sessionOutput.safeParse({ title: 'Courage', body: 'Tu y es presque.', exams: [{ ref: 'E1', line: 'Cet étudiant doit réviser.' }] }).success).toBe(false);
+	});
+});
+
+describe('clin d’œil du cours (aside)', () => {
+	const ok = { summary: 'Tu as étudié la moitié du cours.', nextStep: 'Étudie un chapitre demain.' };
+	const parse = async (aside?: unknown) => {
+		const { courseOutput } = await import('../../src/lib/server/ai/prompts');
+		return courseOutput.safeParse(aside === undefined ? ok : { ...ok, aside });
+	};
+
+	it('garde un clin d’œil valide', async () => {
+		const result = await parse('Le kot peut attendre, ce chapitre non.');
+		expect(result.success && result.data.aside).toBe('Le kot peut attendre, ce chapitre non.');
+	});
+
+	it('accepte l’absence de clin d’œil', async () => {
+		const result = await parse();
+		expect(result.success && result.data).toEqual(ok);
+	});
+
+	it.each([
+		['vouvoiement', 'Vous pouvez souffler un peu.'],
+		['mention de Folio', 'Folio croit en toi.'],
+		['chiffre', 'Encore 3 chapitres et c’est la fête.'],
+		['trop long', 'a'.repeat(141)],
+		['vide', '']
+	])('écarte le clin d’œil invalide (%s) sans faire échouer le reste', async (_label, aside) => {
+		const result = await parse(aside);
+		expect(result.success).toBe(true);
+		if (result.success) {
+			expect(result.data.aside).toBeUndefined();
+			expect(result.data.summary).toBe(ok.summary);
+			expect(result.data.nextStep).toBe(ok.nextStep);
+		}
+	});
+
+	it('le prompt du cours demande un aside et garde ses autres consignes', () => {
+		const prompt = coursePrompt(courseFacts(summary([{ seenStatus: 'done', notesStatus: 'done', studyStatus: 'done', studyCompletedOn: '2027-01-05' }] as Parameters<typeof planCourse>[0]['chapters']), TODAY));
+		expect(prompt.prompt).toContain('"aside"');
+		expect(prompt.prompt).toContain('"summary"');
+		expect(prompt.prompt).toContain('"nextStep"');
+		expect(prompt.maxTokens).toBe(360);
 	});
 });

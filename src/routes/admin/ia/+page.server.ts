@@ -61,7 +61,7 @@ function sample(feature: 'sessionMessages' | 'courseAnalysis', today: string, ke
 	};
 	return async (model: string) => {
 		const output = await chatJson({ model, keepAlive, ...coursePrompt(courseFacts(course, today, titles)), schema: courseOutput });
-		return output && `${output.summary} ${output.nextStep}`;
+		return output && [output.summary, output.nextStep, output.aside].filter(Boolean).join(' ');
 	};
 }
 

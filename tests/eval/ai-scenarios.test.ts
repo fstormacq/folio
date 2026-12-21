@@ -108,9 +108,10 @@ describe.skipIf(!MODEL || !process.env.OLLAMA_URL)(`évaluation des prompts avec
 			const problems: string[] = [];
 			for (let run = 0; run < RUNS; run++) {
 				const output = await chatJson({ model: MODEL, keepAlive: '5m', ...coursePrompt(facts), schema: courseOutput });
-				console.log(`\n[cours] ${testCase.label} #${run + 1}\n  faits: ${facts.constats.join(' | ')}\n  conseil: ${facts.conseil}\n  → ${output ? `${output.summary}\n  → ${output.nextStep}` : 'AUCUNE SORTIE VALIDE'}`);
+				console.log(`\n[cours] ${testCase.label} #${run + 1}\n  faits: ${facts.constats.join(' | ')}\n  conseil: ${facts.conseil}\n  → ${output ? `${output.summary}\n  → ${output.nextStep}\n  ✦ ${output.aside ?? '(pas de clin d’œil)'}` : 'AUCUNE SORTIE VALIDE'}`);
 				if (!output) { problems.push('sortie invalide ou rejetée'); continue; }
 				problems.push(...check('summary', output.summary, testCase.forbid), ...check('nextStep', output.nextStep, testCase.forbid, testCase.expect));
+				if (output.aside) problems.push(...check('aside', output.aside, testCase.forbid));
 			}
 			expect(problems).toEqual([]);
 		});

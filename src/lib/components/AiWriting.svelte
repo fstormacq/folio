@@ -1,15 +1,30 @@
 <script lang="ts">
 	/** "The model is writing" state: breathing sparkle, label with a soft highlight sweep, optional skeleton bars. Spans only, valid anywhere. */
-	let { label, lines = 0 }: { label: string; lines?: number } = $props();
+	import { shuffled } from '$lib/client/writing-phrases';
+
+	/** phrases: lines shown in turn, in a random order, after the label (which the server renders). */
+	let { label, lines = 0, phrases = [] }: { label: string; lines?: number; phrases?: readonly string[] } = $props();
 
 	const slowLabel = 'Toujours en cours, le modèle prend son temps…';
 	const widths = ['100%', '92%', '64%', '84%', '48%'];
-	let slow = $state(false);
+	let current = $state<string | null>(null);
 
 	$effect(() => {
-		slow = false;
-		const timer = setTimeout(() => (slow = true), 10_000);
-		return () => clearTimeout(timer);
+		current = null;
+		if (!phrases.length) {
+			const timer = setTimeout(() => (current = slowLabel), 10_000);
+			return () => clearTimeout(timer);
+		}
+		// Random lines only once in the browser: the server and hydration both show the label.
+		const order = shuffled(phrases);
+		let index = 0;
+		const next = () => (current = order[index++ % order.length]);
+		const first = setTimeout(next, 1_600);
+		const timer = setInterval(next, 3_200);
+		return () => {
+			clearTimeout(first);
+			clearInterval(timer);
+		};
 	});
 </script>
 
@@ -19,7 +34,9 @@
 			<path d="M10 3c.6 4.4 2.6 6.4 7 7-4.4.6-6.4 2.6-7 7-.6-4.4-2.6-6.4-7-7 4.4-.6 6.4-2.6 7-7z" />
 			<path class="tiny" d="M19 15c.3 2 1.2 2.9 3 3.2-1.8.3-2.7 1.2-3 3.2-.3-2-1.2-2.9-3-3.2 1.8-.3 2.7-1.2 3-3.2z" />
 		</svg>
-		{#key slow}<span class="label">{slow ? slowLabel : label}</span>{/key}
+		<!-- Screen readers get the fixed label only, not a new line every few seconds. -->
+		<span class="sr-only">{label}</span>
+		{#key current}<span class="label" aria-hidden="true">{current ?? label}</span>{/key}
 	</span>
 	{#if lines > 0}
 		<span class="bars" aria-hidden="true">
