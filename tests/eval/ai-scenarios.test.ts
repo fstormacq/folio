@@ -1,6 +1,6 @@
 /**
  * Prompt evaluation against a real local model, on fictional data. Skipped by `npm test`.
- * Run: AI_EVAL=qwen2.5:3b OLLAMA_URL=http://localhost:11434 npx vitest run tests/eval
+ * Run: AI_EVAL=qwen3.5:4b-q4_K_M OLLAMA_URL=http://localhost:11434 npx vitest run tests/eval
  * Prints every text and fails on checks a reader would flag (third person, "study" advice on a
  * finished course, "good pace" on a course never started…).
  */

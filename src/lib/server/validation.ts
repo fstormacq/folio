@@ -167,7 +167,7 @@ export const chapterBulkDeleteInput = z.object({
 
 export const chapterMoveInput = z.object({ chapterId: z.string().uuid(), direction: z.enum(['up', 'down']) });
 
-const aiModelName = z.string().trim().max(200).regex(/^[a-z0-9][a-z0-9._\-/]*(:[a-z0-9._\-]+)?$/i, 'Nom de modèle invalide, par exemple qwen2.5:3b.');
+const aiModelName = z.string().trim().max(200).regex(/^[a-z0-9][a-z0-9._\-/]*(:[a-z0-9._\-]+)?$/i, 'Nom de modèle invalide, par exemple qwen3.5:2b-q4_K_M.');
 const checkbox = z.literal('on').optional().transform((value) => value === 'on');
 
 export const aiSettingsInput = z.object({

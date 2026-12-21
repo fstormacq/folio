@@ -16,7 +16,13 @@
 		{ key: 'sessionMessages', label: 'Messages d’examens', short: 'Examens', hint: 'Message de session et conseil pour chaque examen à venir, sur la page Examens.' },
 		{ key: 'courseAnalysis', label: 'Analyse des cours', short: 'Cours', hint: 'Résumé de l’avancement et prochaine étape, sur la page de chaque cours.' }
 	];
-	const suggestions = ['qwen2.5:3b', 'gemma3:4b', 'llama3.2:3b'];
+	// All under 4 GB, with an explicit quantization: "qwen3.5:2b" alone is the heavier q8_0 build.
+	const suggestions = [
+		{ name: 'qwen3.5:4b-q4_K_M', note: '3,3 Go, le plus soigné' },
+		{ name: 'qwen3.5:2b-q4_K_M', note: '1,9 Go, le plus rapide' },
+		{ name: 'ministral-3:3b', note: '3 Go, de Mistral, bon en français' },
+		{ name: 'qwen3:4b-instruct', note: '2,5 Go' }
+	];
 	const keepAliveLabels = { '0': 'Aussitôt', '1m': '1 min', '5m': '5 min', '30m': '30 min' } as const;
 	const timeFormat = new Intl.DateTimeFormat('fr-BE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
@@ -232,7 +238,7 @@
 				{/each}
 				<form method="POST" action="?/pullModel" class="setting pull" use:enhance={submit({ onSuccess: () => (pullName = '') })}>
 					<label class="sr-only" for="pull-name">Nom du modèle à télécharger</label>
-					<input id="pull-name" name="name" bind:value={pullName} placeholder="Nom du modèle, par ex. qwen2.5:3b" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200" required />
+					<input id="pull-name" name="name" bind:value={pullName} placeholder="Nom du modèle, par ex. qwen3.5:2b-q4_K_M" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200" required />
 					<button class="btn small" type="submit" disabled={!pullName.trim() || pullBlocked !== null || data.pull?.status === 'running' || !data.reachable}>{pullBlocked ?? 'Télécharger'}</button>
 				</form>
 			</div>
@@ -258,8 +264,8 @@
 			{/if}
 			<p class="group-footer">
 				Suggestions :
-				{#each suggestions as name, index (name)}<button type="button" class="link" onclick={() => (pullName = name)}>{name}</button>{installed(name) ? ' (installé)' : ''}{index < suggestions.length - 1 ? ', ' : ''}{/each}.
-				Un modèle de 3 à 4 milliards de paramètres occupe 2 à 3 Go et tourne sans carte graphique.
+				{#each suggestions as suggestion, index (suggestion.name)}<button type="button" class="link" onclick={() => (pullName = suggestion.name)}>{suggestion.name}</button> ({installed(suggestion.name) ? 'installé' : suggestion.note}){index < suggestions.length - 1 ? ', ' : ''}{/each}.
+				Tous tournent sans carte graphique ; prévois 1 à 2 Go de RAM en plus de leur taille.
 			</p>
 		</div>
 
