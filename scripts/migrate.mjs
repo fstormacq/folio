@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyMigrations } from './migration-lib.mjs';
+import { applyMigrations, backupBeforeMigrations } from './migration-lib.mjs';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const migrationsDirectory = resolve(projectRoot, 'migrations');
@@ -17,6 +17,9 @@ database.pragma('journal_mode = WAL');
 database.pragma('synchronous = FULL');
 database.pragma('busy_timeout = 5000');
 
+// A failed copy stops here: better not to start than to migrate without a way back.
+const copy = await backupBeforeMigrations(database, migrationsDirectory, resolve(dirname(resolve(databasePath)), 'backups'));
+if (copy) console.info(`Database copied to ${copy}`);
 for (const name of await applyMigrations(database, migrationsDirectory)) console.info(`Applied migration ${name}`);
 
 database.close();
