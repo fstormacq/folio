@@ -14,19 +14,33 @@ Ouvre ensuite `http://localhost:3000`. Au premier lancement, la page de configur
 
 Le port est publié sur `127.0.0.1` pour un proxy installé sur la machine hôte. Pour utiliser une origine HTTPS derrière ce proxy, définis `ORIGIN=https://suivi.example.net` dans `.env` ou dans l’environnement avant de lancer Compose ; le cookie de session sera alors marqué `Secure`. Définis aussi `ADDRESS_HEADER=X-Forwarded-For` si le proxy écrase cet en-tête avec l’adresse du client : sans cela, tous les visiteurs partagent l’adresse du proxy pour la limite de connexion. Le fuseau par défaut est `Europe/Brussels` et peut être remplacé par `APP_TIMEZONE`.
 
-La base se trouve dans le volume Docker local `app-data`. `docker compose down` conserve les données ; `docker compose down -v` supprime aussi le volume et toutes les données. Crée une sauvegarde cohérente du volume avant une mise à jour de schéma. Les commandes d’export et de sauvegarde intégrées restent à développer.
+La base se trouve dans le volume Docker local `app-data`. `docker compose down` conserve les données ; `docker compose down -v` supprime aussi le volume et toutes les données. Avant d’appliquer une migration, l’application copie la base dans `/data/backups` et garde les 5 dernières copies. Elles sont dans le même volume : elles ne protègent ni d’un `down -v`, ni d’une panne de disque.
 
 ## Mise à jour sur TrueNAS
 
-Le script `scripts/update-truenas.sh` récupère la branche `main`, reconstruit le service `app` avec le projet Compose TrueNAS existant, puis affiche son état et ses derniers journaux. Il gère aussi la première exécution si le dossier source n’est pas encore un clone Git : la copie actuelle est renommée en sauvegarde avant le clonage.
-
-Pour chaque mise à jour :
+Une seule commande met Folio à jour :
 
 ```sh
 sudo /mnt/SSD-storage/Apps/Folio/update-folio.sh
 ```
 
-Le compte TrueNAS qui lance `sudo` doit pouvoir cloner le dépôt GitHub par SSH. Le script s’appuie sur le conteneur `ix-folio-app-1`, le projet Compose `ix-folio` et le service `app` de cette installation. Les migrations SQL s’exécutent au démarrage de l’application ; le volume `/data` n’est pas supprimé.
+Le script `scripts/update-truenas.sh` :
+
+1. récupère `main`, et s’arrête là si cette version est déjà en place ;
+2. construit la nouvelle image et lance les tests pendant que Folio reste disponible ;
+3. arrête Folio, puis sauvegarde et vérifie la base dans `/mnt/SSD-storage/Apps/Folio/backups` (10 sauvegardes gardées) ;
+4. démarre la nouvelle version et vérifie qu’elle répond.
+
+Si la bascule échoue ou est interrompue, il remet seul l’ancienne version et, si la nouvelle a démarré, la base sauvegardée. Une version qui a échoué au démarrage n’est pas réessayée, sauf avec `--force`. Utilise aussi `--force` pour redéployer la version en place, par exemple après un déploiement fait depuis l’interface TrueNAS.
+
+Pour installer ou remplacer le script (une seule fois : il exécute ensuite toujours la version du dépôt) :
+
+```sh
+sudo curl -fsSL https://raw.githubusercontent.com/fstormacq/folio/main/scripts/update-truenas.sh -o /mnt/SSD-storage/Apps/Folio/update-folio.sh
+sudo chmod 755 /mnt/SSD-storage/Apps/Folio/update-folio.sh
+```
+
+Le propriétaire du dossier source doit pouvoir récupérer le dépôt sans mot de passe. Le script peut aussi être planifié dans TrueNAS (tâche cron, utilisateur `root`). Il s’appuie sur le conteneur `ix-folio-app-1`, le projet Compose `ix-folio` et le service `app`. Les sauvegardes restent sur le même serveur : réplique ce dossier ailleurs pour couvrir une panne de disque.
 
 Le premier compte se crée dans l’interface, donc termine cette étape avant d’exposer l’application à d’autres utilisateurs du réseau. Le port local par défaut limite cette exposition initiale.
 
@@ -106,7 +120,7 @@ Si le nombre de chapitres prévu dépasse les chapitres saisis, le plan est sign
 - Migrations SQL versionnées (dont `0004_course_exams.sql`), mise à niveau des données de l’ancien compte propriétaire, SQLite sur volume et tests unitaires/intégration.
 - Aucun jeu de démonstration ni donnée fictive injectée.
 
-Pas encore livré : projets et tâches, calendriers, export/import, sauvegardes intégrées, réordonnancement par glisser-déposer (seulement monter/descendre). Les exclusions restent en vigueur : pas d’IA dans le cloud (seulement l’IA locale facultative), pas de stockage de supports ou d’éditeur documentaire riche.
+Pas encore livré : projets et tâches, calendriers, export/import, réordonnancement par glisser-déposer (seulement monter/descendre). Les exclusions restent en vigueur : pas d’IA dans le cloud (seulement l’IA locale facultative), pas de stockage de supports ou d’éditeur documentaire riche.
 
 La demande actuelle de plusieurs utilisateurs remplace ici la proposition initiale des documents de spécification, qui décrivait un propriétaire unique. Les exigences fonctionnelles confirmées restent la structure quadrimestre → cours → chapitres, les trois états indépendants, leurs dates et la persistance.
 
