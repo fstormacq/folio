@@ -77,6 +77,26 @@ describe('client Ollama : listModels', () => {
 	});
 });
 
+describe('client Ollama : file d’attente', () => {
+	it('refuse une génération quand trop d’autres attendent, puis en accepte à nouveau', async () => {
+		let release = () => {};
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		const fetchMock = vi.fn(async () => {
+			await gate;
+			return chat({ title: 'Salut' });
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		const { chatJson } = await load();
+		const accepted = Array.from({ length: 8 }, () => chatJson(options()));
+		const refused = chatJson(options());
+		release();
+		expect(await refused).toBeNull();
+		expect(await Promise.all(accepted)).toEqual(accepted.map(() => ({ title: 'Salut' })));
+		expect(fetchMock).toHaveBeenCalledTimes(8);
+		expect(await chatJson(options())).toEqual({ title: 'Salut' });
+	});
+});
+
 describe('client Ollama : chatJson', () => {
 	it('renvoie l’objet analysé pour un JSON valide', async () => {
 		vi.stubGlobal('fetch', vi.fn(async () => chat({ title: 'Salut' })));

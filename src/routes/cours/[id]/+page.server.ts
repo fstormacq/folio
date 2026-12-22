@@ -16,8 +16,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const course = summarizeCourse(owned.course, chapters, owned.semester, today);
 	return {
 		course,
-		// Not awaited: a cache miss is streamed to the page once the local model has answered.
-		aiCourse: courseInsight(locals.user.id, course, today, chapters),
+		aiCourse: courseInsight(locals.user.id, course, today, chapters).peek(),
 		courseSemester: { id: owned.semester.id, name: owned.semester.name, startDate: owned.semester.startDate, examStartDate: owned.semester.examStartDate, endDate: owned.semester.endDate },
 		chapters
 	};

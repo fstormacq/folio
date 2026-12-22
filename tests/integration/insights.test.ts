@@ -72,6 +72,9 @@ async function setup(fetchImpl: (...args: unknown[]) => Promise<Response> = asyn
 	closeDatabase = () => sqlite.close();
 	const userId = randomUUID();
 	db.insert(schema.users).values({ id: userId, username: 'u', passwordHash: 'h', passwordSalt: 's', role: 'user', isActive: true, createdAt: new Date().toISOString() }).run();
+	const now = new Date().toISOString();
+	db.insert(schema.semesters).values({ id: 'sem-1', userId, name: 'Q1', startDate: '2026-09-14', breakDate: '2026-12-20', examStartDate: '2027-01-04', endDate: '2027-01-30', createdAt: now, updatedAt: now }).run();
+	for (const id of ['course-1', 'course-2']) db.insert(schema.courses).values({ id, semesterId: 'sem-1', name: id, createdAt: now, updatedAt: now }).run();
 	const enable = (over: Partial<{ enabled: boolean; session: boolean; course: boolean; model: string }> = {}) => settings.saveAiSettings({
 		enabled: over.enabled ?? true,
 		sessionMessages: { enabled: over.session ?? true, model: over.model ?? 'm1' },
@@ -86,16 +89,15 @@ describe('textes IA : cours', () => {
 		const t = await setup();
 		t.enable();
 		const course = makeCourse();
-		const first = t.insights.courseInsight(t.userId, course, TODAY);
-		expect(first).toBeInstanceOf(Promise);
-		const value = await first;
+		expect(t.insights.courseInsight(t.userId, course, TODAY).peek()).toMatchObject({ state: 'pending' });
+		expect(t.fetchMock).not.toHaveBeenCalled();
+		const value = await t.insights.courseInsight(t.userId, course, TODAY).generate();
 		expect(value).toEqual({ summary: 'Bien parti', nextStep: 'Étudie le chapitre 3' });
 		expect(t.fetchMock).toHaveBeenCalledTimes(1);
 		expect(t.rows()).toHaveLength(1);
 
-		const second = t.insights.courseInsight(t.userId, course, TODAY);
-		expect(second).not.toBeInstanceOf(Promise);
-		expect(second).toEqual(value);
+		const second = t.insights.courseInsight(t.userId, course, TODAY).peek();
+		expect(second).toEqual({ state: 'ready', value });
 		expect(t.fetchMock).toHaveBeenCalledTimes(1);
 	});
 
@@ -104,65 +106,89 @@ describe('textes IA : cours', () => {
 		const t = await setup(async () => chat({ summary: 'Bien parti', nextStep: 'Étudie le chapitre 3', aside }));
 		t.enable();
 		const course = makeCourse();
-		expect(await t.insights.courseInsight(t.userId, course, TODAY)).toEqual({ summary: 'Bien parti', nextStep: 'Étudie le chapitre 3', aside });
-		expect(t.insights.courseInsight(t.userId, course, TODAY)).toEqual({ summary: 'Bien parti', nextStep: 'Étudie le chapitre 3', aside });
+		expect(await t.insights.courseInsight(t.userId, course, TODAY).generate()).toEqual({ summary: 'Bien parti', nextStep: 'Étudie le chapitre 3', aside });
+		expect(t.insights.courseInsight(t.userId, course, TODAY).peek()).toEqual({ state: 'ready', value: { summary: 'Bien parti', nextStep: 'Étudie le chapitre 3', aside } });
 	});
 
 	it('écarte un clin d’œil invalide sans perdre l’analyse', async () => {
 		const t = await setup(async () => chat({ summary: 'Bien parti', nextStep: 'Étudie le chapitre 3', aside: 'Encore 3 chapitres !' }));
 		t.enable();
-		expect(await t.insights.courseInsight(t.userId, makeCourse(), TODAY)).toEqual({ summary: 'Bien parti', nextStep: 'Étudie le chapitre 3' });
+		expect(await t.insights.courseInsight(t.userId, makeCourse(), TODAY).generate()).toEqual({ summary: 'Bien parti', nextStep: 'Étudie le chapitre 3' });
 	});
 
 	it('relit une ancienne ligne de cache sans aside', async () => {
 		const t = await setup();
 		t.enable();
 		const course = makeCourse();
-		await t.insights.courseInsight(t.userId, course, TODAY);
+		await t.insights.courseInsight(t.userId, course, TODAY).generate();
 		t.db.update(t.schema.aiInsights).set({ contentJson: JSON.stringify({ summary: 'Ancien', nextStep: 'Ancien conseil' }) }).run();
-		const cached = t.insights.courseInsight(t.userId, course, TODAY);
-		expect(cached).not.toBeInstanceOf(Promise);
-		expect(cached).toEqual({ summary: 'Ancien', nextStep: 'Ancien conseil' });
+		const cached = t.insights.courseInsight(t.userId, course, TODAY).peek();
+		expect(cached).toEqual({ state: 'ready', value: { summary: 'Ancien', nextStep: 'Ancien conseil' } });
 		expect(t.fetchMock).toHaveBeenCalledTimes(1);
 	});
 
 	it('régénère quand les faits changent', async () => {
 		const t = await setup();
 		t.enable();
-		await t.insights.courseInsight(t.userId, makeCourse(), TODAY);
-		expect(t.insights.courseInsight(t.userId, makeCourse(), '2027-01-09')).toBeInstanceOf(Promise);
-		expect(t.insights.courseInsight(t.userId, makeCourse(3), TODAY)).toBeInstanceOf(Promise);
+		await t.insights.courseInsight(t.userId, makeCourse(), TODAY).generate();
+		expect(t.insights.courseInsight(t.userId, makeCourse(), '2027-01-09').peek()).toMatchObject({ state: 'pending' });
+		expect(t.insights.courseInsight(t.userId, makeCourse(3), TODAY).peek()).toMatchObject({ state: 'pending' });
 	});
 
 	it('régénère quand le modèle change', async () => {
 		const t = await setup();
 		t.enable();
 		const course = makeCourse();
-		await t.insights.courseInsight(t.userId, course, TODAY);
+		await t.insights.courseInsight(t.userId, course, TODAY).generate();
 		t.enable({ model: 'm2' });
-		expect(t.insights.courseInsight(t.userId, course, TODAY)).toBeInstanceOf(Promise);
+		expect(t.insights.courseInsight(t.userId, course, TODAY).peek()).toMatchObject({ state: 'pending' });
 	});
 
 	it('renvoie null sans appeler fetch si la fonction est désactivée ou non configurée', async () => {
 		const t = await setup();
 		const course = makeCourse();
 		t.enable({ enabled: false });
-		expect(t.insights.courseInsight(t.userId, course, TODAY)).toBeNull();
+		expect(t.insights.courseInsight(t.userId, course, TODAY).peek()).toBeNull();
 		t.enable({ course: false });
-		expect(t.insights.courseInsight(t.userId, course, TODAY)).toBeNull();
+		expect(t.insights.courseInsight(t.userId, course, TODAY).peek()).toBeNull();
 		t.enable();
 		delete process.env.OLLAMA_URL;
-		expect(t.insights.courseInsight(t.userId, course, TODAY)).toBeNull();
+		expect(t.insights.courseInsight(t.userId, course, TODAY).peek()).toBeNull();
 		expect(t.fetchMock).not.toHaveBeenCalled();
 	});
 
 	it('résout à null et ne stocke rien quand le modèle répond n’importe quoi', async () => {
 		const t = await setup(async () => chat('du texte libre'));
 		t.enable();
-		const result = t.insights.courseInsight(t.userId, makeCourse(), TODAY);
-		expect(result).toBeInstanceOf(Promise);
-		expect(await result).toBeNull();
+		expect(await t.insights.courseInsight(t.userId, makeCourse(), TODAY).generate()).toBeNull();
 		expect(t.rows()).toHaveLength(0);
+	});
+
+	it('ne redemande pas tout de suite un texte qui vient d’échouer', async () => {
+		const t = await setup(async () => chat('du texte libre'));
+		t.enable();
+		const insight = () => t.insights.courseInsight(t.userId, makeCourse(), TODAY);
+		await insight().generate();
+		const calls = t.fetchMock.mock.calls.length;
+		expect(insight().peek()).toBeNull();
+		expect(await insight().generate()).toBeNull();
+		expect(t.fetchMock).toHaveBeenCalledTimes(calls);
+
+		const later = Date.now() + 11 * 60_000;
+		const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+		expect(insight().peek()).toMatchObject({ state: 'pending' });
+		clock.mockRestore();
+
+		t.insights.clearInsights();
+		expect(insight().peek()).toMatchObject({ state: 'pending' });
+	});
+
+	it('change de clé quand les faits changent, pour que la page redemande le texte', async () => {
+		const t = await setup();
+		t.enable();
+		const key = (studied: number) => t.insights.courseInsight(t.userId, makeCourse(studied), TODAY).peek();
+		expect(key(2)).toEqual(key(2));
+		expect(key(2)).not.toEqual(key(3));
 	});
 });
 
@@ -177,14 +203,14 @@ describe('textes IA : session', () => {
 			{ id: 'id-a', name: 'A', credits: 5, examDate: '2027-01-12', examTime: null, examGrade: null, studyPercent: 10, chaptersRemaining: 4 },
 			{ id: 'id-b', name: 'B', credits: 5, examDate: '2027-01-20', examTime: null, examGrade: null, studyPercent: 10, chaptersRemaining: 4 }
 		], TODAY);
-		const value = await t.insights.sessionInsight(t.userId, 'sem-1', session, TODAY);
+		const value = await t.insights.sessionInsight(t.userId, 'sem-1', session, TODAY).generate();
 		expect(value).toEqual({ title: 'Courage', body: 'Tu avances bien.', exams: { 'id-a': 'Révise A', 'id-b': 'Révise B' } });
 	});
 
 	it('renvoie null pour une session vide', async () => {
 		const t = await setup();
 		t.enable();
-		expect(t.insights.sessionInsight(t.userId, 'sem-1', examSession([], TODAY), TODAY)).toBeNull();
+		expect(t.insights.sessionInsight(t.userId, 'sem-1', examSession([], TODAY), TODAY).peek()).toBeNull();
 	});
 });
 
@@ -192,17 +218,44 @@ describe('textes IA : nettoyage', () => {
 	it('supprime les textes en cascade avec l’utilisateur', async () => {
 		const t = await setup();
 		t.enable();
-		await t.insights.courseInsight(t.userId, makeCourse(), TODAY);
+		await t.insights.courseInsight(t.userId, makeCourse(), TODAY).generate();
 		expect(t.rows()).toHaveLength(1);
 		t.db.delete(t.schema.users).where(eq(t.schema.users.id, t.userId)).run();
+		expect(t.rows()).toHaveLength(0);
+	});
+
+	it('supprime le texte d’un cours avec le cours', async () => {
+		const t = await setup();
+		t.enable();
+		await t.insights.courseInsight(t.userId, makeCourse(), TODAY).generate();
+		await t.insights.courseInsight(t.userId, { ...makeCourse(), id: 'course-2' }, TODAY).generate();
+		t.db.delete(t.schema.courses).where(eq(t.schema.courses.id, 'course-1')).run();
+		expect(t.rows().map((row) => row.subjectId)).toEqual(['course-2']);
+	});
+
+	it('supprime les textes d’un quadrimestre et de ses cours avec lui', async () => {
+		const t = await setup();
+		t.enable();
+		await t.insights.courseInsight(t.userId, makeCourse(), TODAY).generate();
+		t.db.insert(t.schema.aiInsights).values({ userId: t.userId, kind: 'session', subjectId: 'sem-1', inputHash: 'h', model: 'm1', contentJson: '{}', createdAt: 'x' }).run();
+		t.db.delete(t.schema.semesters).where(eq(t.schema.semesters.id, 'sem-1')).run();
+		expect(t.rows()).toHaveLength(0);
+	});
+
+	it('ne stocke pas le texte d’un cours supprimé pendant la rédaction', async () => {
+		const t = await setup();
+		t.enable();
+		const running = t.insights.courseInsight(t.userId, makeCourse(), TODAY).generate();
+		t.db.delete(t.schema.courses).where(eq(t.schema.courses.id, 'course-1')).run();
+		await running;
 		expect(t.rows()).toHaveLength(0);
 	});
 
 	it('clearInsights renvoie le nombre de lignes supprimées', async () => {
 		const t = await setup();
 		t.enable();
-		await t.insights.courseInsight(t.userId, makeCourse(), TODAY);
-		await t.insights.courseInsight(t.userId, { ...makeCourse(), id: 'course-2' }, TODAY);
+		await t.insights.courseInsight(t.userId, makeCourse(), TODAY).generate();
+		await t.insights.courseInsight(t.userId, { ...makeCourse(), id: 'course-2' }, TODAY).generate();
 		expect(t.insights.insightCount()).toBe(2);
 		expect(t.insights.clearInsights()).toBe(2);
 		expect(t.insights.clearInsights()).toBe(0);
