@@ -72,7 +72,7 @@ async function setup() {
 		chapters: db.select().from(chapters).all().length,
 		sessions: db.select().from(sessions).all().length
 	});
-	const seedAttempt = (username: string) => db.insert(loginAttempts).values({ username, failures: 2 }).run();
+	const seedAttempt = (username: string) => db.insert(loginAttempts).values({ username, address: '10.0.0.1', failures: 2, updatedAt: new Date().toISOString() }).run();
 	const attempts = () => db.select().from(loginAttempts).all().map((a) => a.username);
 	return { db, users, sessions, seed, counts, seedAttempt, attempts, make, row, sessionCount, cookies, call, createSession };
 }
@@ -263,6 +263,16 @@ describe('administration des comptes', () => {
 	});
 
 	describe('resetPassword', () => {
+		it('lève le blocage de connexion du compte, et de lui seul', async () => {
+			const t = await setup();
+			const admin = await t.make('admin', 'admin');
+			const target = await t.make('bob', 'user');
+			t.seedAttempt('bob');
+			t.seedAttempt('carol');
+			await t.call('resetPassword', admin, { userId: target.id, password: 'nouveaumdp123' });
+			expect(t.attempts()).toEqual(['carol']);
+		});
+
 		it("change le hash et le sel et supprime les sessions de la cible", async () => {
 			const t = await setup();
 			const admin = await t.make('admin', 'admin');

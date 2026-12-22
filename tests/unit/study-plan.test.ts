@@ -65,6 +65,18 @@ describe('planCourse', () => {
 		expect(real.examDateIsEstimated).toBe(false);
 	});
 
+	it('demande une date, sans déclarer l’examen passé, quand la date de repli est atteinte', () => {
+		for (const fallbackExamDate of [TODAY, '2027-01-02']) {
+			const plan = planCourse(input({ chapters: [ch()], examDate: null, fallbackExamDate }), TODAY);
+			expect(plan.status).toBe('undated');
+			expect(plan.chaptersPerDay).toBeNull();
+		}
+	});
+
+	it('considère passé l’examen sans date d’un cours déjà noté', () => {
+		expect(planCourse(input({ chapters: [ch()], examDate: null, fallbackExamDate: '2027-01-02', graded: true }), TODAY).status).toBe('past');
+	});
+
 	it('utilise le nombre de chapitres attendu quand il dépasse les chapitres listés', () => {
 		const plan = planCourse(
 			input({ chapters: [studied(), ch(), ch(), ch()], expectedChapterCount: 10, examDate: '2027-01-09' }),

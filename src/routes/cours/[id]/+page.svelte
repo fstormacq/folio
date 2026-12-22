@@ -12,7 +12,7 @@
 	import ConfirmButton from '$lib/components/ConfirmButton.svelte';
 	import { submit } from '$lib/client/forms';
 	import { plural, splitPreview } from '$lib/format';
-	import { streamed } from '$lib/client/streamed.svelte';
+	import { insightText } from '$lib/client/insight.svelte';
 	import { coursePhrases } from '$lib/client/writing-phrases';
 	import type { CourseInsight } from '$lib/types';
 
@@ -20,7 +20,7 @@
 
 	const course = $derived(data.course);
 	const chapters = $derived(data.chapters);
-	const aiCourse = streamed<CourseInsight>(() => data.aiCourse);
+	const aiCourse = insightText<CourseInsight>(() => data.aiCourse, () => `/cours/${course.id}/analyse`);
 
 	let openChapterId = $state<string | null>(null);
 	let chapterSheetOpen = $state(false);

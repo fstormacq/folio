@@ -7,7 +7,7 @@
 
 export const PACE_WINDOW_DAYS = 14;
 
-export type PlanStatus = 'empty' | 'done' | 'past' | 'exam_today' | 'on_track' | 'behind' | 'no_pace';
+export type PlanStatus = 'empty' | 'done' | 'past' | 'exam_today' | 'on_track' | 'behind' | 'no_pace' | 'undated';
 
 export type ChapterSnapshot = {
 	seenStatus: string;
@@ -22,6 +22,8 @@ export type CoursePlanInput = {
 	examDate: string | null;
 	/** Used when the course has no exam date: the first day of the exam session. */
 	fallbackExamDate: string;
+	/** A grade is known, so an exam without a date has been sat. */
+	graded?: boolean;
 };
 
 export type CoursePlan = {
@@ -80,6 +82,8 @@ export function planCourse(input: CoursePlanInput, today: string): CoursePlan {
 	let status: PlanStatus;
 	if (total === 0) status = 'empty';
 	else if (remaining === 0) status = 'done';
+	// An estimated date that is reached says nothing about the exam itself.
+	else if (input.examDate === null && daysLeft <= 0) status = input.graded ? 'past' : 'undated';
 	else if (daysLeft < 0) status = 'past';
 	else if (daysLeft === 0) status = 'exam_today';
 	else if (!projectedFinish) status = 'no_pace';
@@ -104,7 +108,7 @@ export function planCourse(input: CoursePlanInput, today: string): CoursePlan {
 	};
 }
 
-const statusRank: Record<PlanStatus, number> = { exam_today: 0, behind: 1, no_pace: 2, on_track: 3, done: 4, empty: 5, past: 6 };
+const statusRank: Record<PlanStatus, number> = { exam_today: 0, behind: 1, no_pace: 2, on_track: 3, undated: 4, done: 5, empty: 6, past: 7 };
 
 /** Most urgent first: exam today, then courses needing the highest daily effort. */
 export function compareUrgency(a: CoursePlan, b: CoursePlan): number {

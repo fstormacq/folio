@@ -12,7 +12,7 @@ import { PASS_GRADE, type ExamSession, type SessionExam } from '$lib/server/doma
 import type { Chapter, CourseSummary } from '$lib/types';
 
 /** Bump when prompts or schemas change: every cached text is then regenerated. */
-export const PROMPT_VERSION = 6;
+export const PROMPT_VERSION = 7;
 
 const numberFormat = new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 1 });
 const dateFormat = new Intl.DateTimeFormat('fr-BE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
@@ -55,7 +55,11 @@ export function courseFacts(course: CourseSummary, today: string, chapters: Chap
 	const next = nextChapter(chapters);
 	const nextHint = next ? ` Ton prochain chapitre : « ${next.title} »${next.studyStatus === 'in_progress' ? ', que tu as déjà commencé' : ''}.` : '';
 
-	if (plan.status === 'past' || plan.daysLeft < 0) {
+	// Without a date, the estimate (session start) stops meaning anything once reached; a grade proves the exam was sat.
+	const estimateReached = plan.examDateIsEstimated && plan.daysLeft <= 0;
+	const undated = estimateReached && course.examGrade === null;
+
+	if (!undated && (estimateReached || plan.status === 'past' || plan.daysLeft < 0)) {
 		constats.push('L’examen de ce cours est passé.');
 		if (course.examGrade === null) {
 			constats.push('Le résultat n’est pas encore connu.');
@@ -70,9 +74,11 @@ export function courseFacts(course: CourseSummary, today: string, chapters: Chap
 		return { aujourdhui: today, cours: course.name, constats, conseil };
 	}
 
-	constats.push(`L’examen est ${inDays(plan.daysLeft, plan.examDate)}${plan.examDateIsEstimated ? ' (date estimée : elle n’est pas encore fixée)' : ''}.`);
+	constats.push(undated
+		? 'La date de l’examen n’est pas encore fixée.'
+		: `L’examen est ${inDays(plan.daysLeft, plan.examDate)}${plan.examDateIsEstimated ? ' (date estimée : elle n’est pas encore fixée)' : ''}.`);
 
-	if (plan.daysLeft === 0) {
+	if (!undated && plan.daysLeft === 0) {
 		constats.push(plan.remaining === 0 ? 'Toute la matière est étudiée.' : `${plural(plan.studied, 'chapitre')} ${agree(plan.studied, 'étudié')} sur ${plan.total}.`);
 		conseil = 'Fais confiance au travail déjà fourni et relis calmement l’essentiel, sans attaquer de nouveau chapitre.';
 	} else if (plan.remaining === 0) {
@@ -89,6 +95,9 @@ export function courseFacts(course: CourseSummary, today: string, chapters: Chap
 			constats.push('Aucun chapitre étudié ces 14 derniers jours.');
 			if (plan.chaptersPerDay !== null) constats.push(`Pour finir avant l’examen, il faudrait ${perDay(plan.chaptersPerDay)}.`);
 			conseil = next ? `Aujourd’hui, étudie ton prochain chapitre, « ${next.title} » : un seul suffit pour relancer la machine, inutile de culpabiliser.` : 'Aujourd’hui, étudie un chapitre : un seul suffit pour relancer la machine, inutile de culpabiliser.';
+		} else if (undated) {
+			constats.push(`${plural(recent, 'chapitre')} ${agree(recent, 'étudié')} ces 14 derniers jours.`);
+			conseil = `Garde ce rythme et fixe la date de ton examen pour planifier la suite.${nextHint}`;
 		} else if (plan.status === 'on_track') {
 			constats.push(`${plural(recent, 'chapitre')} ${agree(recent, 'étudié')} ces 14 derniers jours : à ce rythme, tout sera étudié avant l’examen${plan.projectedFinish ? ` (vers ${day(plan.projectedFinish)})` : ''}.`);
 			conseil = `Garde ce rythme et réserve les derniers jours avant l’examen aux révisions.${nextHint}`;
@@ -146,7 +155,8 @@ export type SessionFacts = ReturnType<typeof sessionFacts>;
 export function sessionFacts(session: ExamSession, today: string) {
 	const all = [...session.exams, ...session.unscheduled];
 	const passed = all.filter((exam) => exam.state === 'passed');
-	const failed = all.filter((exam) => exam.state === 'failed');
+	// A graded exam that is still upcoming was failed and rescheduled.
+	const failed = all.filter((exam) => exam.state === 'failed' || (exam.state === 'upcoming' && exam.examGrade !== null));
 	const awaiting = all.filter((exam) => exam.state === 'awaiting_result');
 	const list = (exams: SessionExam[]) => exams.map((exam) => (exam.examGrade === null ? exam.name : `${exam.name} (${grade(exam.examGrade)})`)).join(', ');
 	const bilan: string[] = [];

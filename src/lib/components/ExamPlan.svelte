@@ -6,20 +6,24 @@
 
 	const weekly = $derived(plan.recentPace * 7);
 	const paceText = $derived(weekly > 0 ? `${formatNumber(weekly)} chapitre${weekly >= 2 ? 's' : ''} par semaine` : null);
+	// The estimated date is reached: it can no longer stand in for the exam date.
+	const undated = $derived(plan.examDateIsEstimated && plan.daysLeft <= 0 && plan.status !== 'past');
 </script>
 
 <div class="exam-plan">
 	<div class="when">
 		<div>
 			<p class="label">Examen</p>
-			<p class="date">{formatWeekday(plan.examDate)}{#if examTime && !plan.examDateIsEstimated}, {formatTime(examTime)}{/if}</p>
+			<p class="date">{#if undated}Date à fixer{:else}{formatWeekday(plan.examDate)}{#if examTime && !plan.examDateIsEstimated}, {formatTime(examTime)}{/if}{/if}</p>
 			{#if plan.examDateIsEstimated}
-				<p class="estimated">Date estimée au début de la session.{#if onPrecise}{' '}<button type="button" class="link" onclick={onPrecise}>Préciser</button>{/if}</p>
+				<p class="estimated">{undated ? 'La session a commencé.' : 'Date estimée au début de la session.'}{#if onPrecise}{' '}<button type="button" class="link" onclick={onPrecise}>Préciser</button>{/if}</p>
 			{/if}
 		</div>
-		<p class="days">
-			{#if plan.daysLeft > 0}<strong class="numeric">{plan.daysLeft}</strong><span>{plan.daysLeft > 1 ? 'jours' : 'jour'}</span>{:else}<span class="today">{relativeDays(plan.daysLeft)}</span>{/if}
-		</p>
+		{#if !undated}
+			<p class="days">
+				{#if plan.daysLeft > 0}<strong class="numeric">{plan.daysLeft}</strong><span>{plan.daysLeft > 1 ? 'jours' : 'jour'}</span>{:else}<span class="today">{relativeDays(plan.daysLeft)}</span>{/if}
+			</p>
+		{/if}
 	</div>
 
 	<dl class="stats">
@@ -36,6 +40,7 @@
 			{#if plan.status === 'on_track' && plan.projectedFinish}Au rythme actuel ({paceText}), fini le {formatDayMonth(plan.projectedFinish)}, {plural(daysBetween(plan.projectedFinish, plan.examDate), 'jour')} avant l’examen.
 			{:else if plan.status === 'behind' && plan.projectedFinish}Au rythme actuel ({paceText}), fini le {formatDayMonth(plan.projectedFinish)} : après l’examen.
 			{:else if plan.status === 'no_pace' && plan.remaining > 0}Marque un chapitre comme étudié pour mesurer ton rythme.
+			{:else if plan.status === 'undated'}Fixe la date de l’examen pour calculer ton rythme.
 			{:else if plan.status === 'done'}Toute la matière est étudiée.{/if}
 		</p>
 	</div>

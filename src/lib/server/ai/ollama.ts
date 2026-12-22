@@ -78,8 +78,12 @@ export async function listModels(): Promise<OllamaModel[] | null> {
 
 // One generation at a time: a CPU-only server cannot run two in parallel without both crawling.
 let queue: Promise<unknown> = Promise.resolve();
+/** Jobs running or waiting. Beyond this, the wait would be too long to be worth it. */
+const MAX_QUEUED = 8;
+let queued = 0;
 function enqueue<T>(job: () => Promise<T>): Promise<T> {
-	const run = queue.then(job, job);
+	queued++;
+	const run = queue.then(job, job).finally(() => queued--);
 	queue = run.catch(() => undefined);
 	return run;
 }
@@ -104,13 +108,14 @@ export type ChatJsonOptions<T> = {
 	timeoutMs?: number;
 };
 
-/** Asks the model for a JSON object matching `schema` (Ollama structured outputs). Never throws. */
+/** Asks the model for a JSON object matching `schema` (Ollama structured outputs). Null on failure or when the queue is full. Never throws. */
 export function chatJson<T>(options: ChatJsonOptions<T>): Promise<T | null> {
 	const key = options.dedupeKey;
 	if (key) {
 		const running = inflight.get(key);
 		if (running) return running as Promise<T | null>;
 	}
+	if (queued >= MAX_QUEUED) return Promise.resolve(null);
 	const promise = enqueue(() => runChat(options));
 	if (key) {
 		inflight.set(key, promise);

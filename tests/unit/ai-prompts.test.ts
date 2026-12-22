@@ -53,6 +53,13 @@ describe('prompts IA : faits de session', () => {
 		expect(sessionFacts(waiting, TODAY).message).toBe('Tes examens sont passés : souffle un peu en attendant tes résultats.');
 	});
 
+	it('compte comme à repasser un examen raté replanifié en seconde session', () => {
+		const facts = sessionFacts(examSession([course('ko', { examDate: '2027-01-20', examGrade: 7 })], TODAY), TODAY);
+		expect(facts.bilan).toContain('Examens à repasser : Cours ko (7/20).');
+		expect(facts.bilan.join(' ')).not.toContain('Aucun examen passé');
+		expect(facts.message).not.toContain('commence bientôt');
+	});
+
 	it('associe les refs aux identifiants de cours', () => {
 		const refs = sessionRefs(fullSession());
 		expect([...refs.entries()]).toEqual([['E1', 'u1'], ['E2', 'u2']]);
@@ -144,6 +151,50 @@ describe('prompts IA : faits de cours', () => {
 		const facts = courseFacts(summary(chapters, 12, '2027-01-25'), '2027-01-25');
 		expect(facts.constats).toContain('Résultat : 12/20, l’examen est réussi.');
 		expect(facts.conseil).toMatch(/^Bravo/);
+	});
+});
+
+describe('prompts IA : cours sans date d’examen, session commencée', () => {
+	type Snap = Parameters<typeof planCourse>[0]['chapters'][number];
+	const ch = (studyStatus: 'done' | 'not_started', completedOn = '2027-01-05'): Snap =>
+		({ seenStatus: 'done', notesStatus: 'done', studyStatus, studyCompletedOn: studyStatus === 'done' ? completedOn : null });
+	// The estimated date (session start) is today or already behind: it must not be read as the exam date.
+	const undated = (chapters: Snap[], start: string, examGrade: number | null = null): CourseSummary => ({
+		...summary(chapters, examGrade),
+		examDate: null,
+		plan: planCourse({ chapters, expectedChapterCount: null, examDate: null, fallbackExamDate: start, graded: examGrade !== null }, TODAY)
+	});
+	const starts = [TODAY, '2027-01-04'];
+	const claims = /passé|aujourd’hui est|L’examen est|avant l’examen|après l’examen|résultat/i;
+
+	it.each(starts)('n’annonce ni examen passé ni examen du jour quand rien n’est étudié (%s)', (start) => {
+		const facts = courseFacts(undated([ch('not_started'), ch('not_started')], start), TODAY);
+		expect(facts.constats[0]).toBe('La date de l’examen n’est pas encore fixée.');
+		expect(facts.constats[1]).toBe('Aucun chapitre n’est encore étudié (0 sur 2).');
+		expect(facts.constats.join(' ')).not.toMatch(claims);
+		expect(facts.conseil).toMatch(/^Commence l’étude/);
+	});
+
+	it.each(starts)('donne les chapitres étudiés récemment sans parler d’échéance (%s)', (start) => {
+		const facts = courseFacts(undated([ch('done'), ch('not_started')], start), TODAY);
+		expect(facts.constats[0]).toBe('La date de l’examen n’est pas encore fixée.');
+		expect(facts.constats).toContain('1 chapitre étudié ces 14 derniers jours.');
+		expect(facts.constats.join(' ')).not.toMatch(claims);
+		expect(facts.conseil).toBe('Garde ce rythme et fixe la date de ton examen pour planifier la suite.');
+	});
+
+	it.each(starts)('propose de réviser quand tout est étudié (%s)', (start) => {
+		const facts = courseFacts(undated([ch('done'), ch('done')], start), TODAY);
+		expect(facts.constats).toEqual(['La date de l’examen n’est pas encore fixée.', 'Les 2 chapitres sont tous déjà étudiés.']);
+		expect(facts.conseil).toMatch(/^Tout est étudié/);
+	});
+
+	it.each(starts)('donne toujours le résultat d’un cours noté (%s)', (start) => {
+		for (const chapters of [[ch('done'), ch('not_started')], [ch('done')]]) {
+			const facts = courseFacts(undated(chapters, start, 12), TODAY);
+			expect(facts.constats).toContain('Résultat : 12/20, l’examen est réussi.');
+			expect(facts.conseil).toMatch(/^Bravo/);
+		}
 	});
 });
 

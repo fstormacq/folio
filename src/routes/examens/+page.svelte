@@ -4,14 +4,14 @@
 	import { formatNumber, formatTime, plural, relativeDays } from '$lib/format';
 	import AiWriting from '$lib/components/AiWriting.svelte';
 	import AiText from '$lib/components/AiText.svelte';
-	import { streamed } from '$lib/client/streamed.svelte';
+	import { insightText } from '$lib/client/insight.svelte';
 	import { sessionPhrases } from '$lib/client/writing-phrases';
 	import type { SessionInsight } from '$lib/types';
 
 	let { data } = $props();
 
 	const session = $derived(data.session);
-	const aiSession = streamed<SessionInsight>(() => data.aiSession);
+	const aiSession = insightText<SessionInsight>(() => data.aiSession, () => '/examens/message');
 	const ai = $derived(aiSession.value);
 	type Exam = NonNullable<typeof session>['exams'][number];
 

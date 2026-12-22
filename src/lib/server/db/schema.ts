@@ -136,10 +136,14 @@ export const sessions = sqliteTable(
 );
 
 export const loginAttempts = sqliteTable('login_attempts', {
-	username: text('username').primaryKey(),
+	username: text('username').notNull(),
+	address: text('address').notNull(),
 	failures: integer('failures').notNull().default(0),
-	lockedUntil: text('locked_until')
-}, (table) => [check('login_failures_nonnegative', sql`${table.failures} >= 0`)]);
+	updatedAt: text('updated_at').notNull()
+}, (table) => [
+	primaryKey({ columns: [table.username, table.address] }),
+	check('login_failures_nonnegative', sql`${table.failures} >= 0`)
+]);
 
 export const appSettings = sqliteTable('app_settings', {
 	key: text('key').primaryKey(),
