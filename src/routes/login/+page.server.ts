@@ -1,14 +1,12 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
+import { clearAttempts, reserveAttempt } from '$lib/server/auth/login-throttle';
 import { createSession, SESSION_COOKIE, sessionCookieOptions } from '$lib/server/auth/session';
 import { verifyPassword } from '$lib/server/auth/password';
 import { db } from '$lib/server/db';
-import { loginAttempts, users } from '$lib/server/db/schema';
+import { users } from '$lib/server/db/schema';
 import { formObject } from '$lib/server/validation';
 import type { Actions, PageServerLoad } from './$types';
-
-const MAX_FAILURES = 5;
-const LOCKOUT_MS = 15 * 60 * 1000;
 
 export const load: PageServerLoad = async () => {
 	if (!(await db.select({ id: users.id }).from(users).get())) {
@@ -18,7 +16,7 @@ export const load: PageServerLoad = async () => {
 };
 
 export const actions: Actions = {
-	default: async ({ request, cookies }) => {
+	default: async ({ request, cookies, getClientAddress }) => {
 		const form = formObject(await request.formData());
 		const username = (form.username ?? '').trim().toLowerCase();
 		const password = form.password ?? '';
@@ -26,32 +24,22 @@ export const actions: Actions = {
 			return fail(400, { error: 'Identifiant ou mot de passe incorrect.' });
 		}
 
-		const now = new Date();
-		const account = await db.select().from(users).where(eq(users.username, username)).get();
-		const matchesUsername = account?.isActive === true && account.username.toLowerCase() === username;
-		const attemptKey = matchesUsername ? account.username : '__unknown__';
-		const attempt = await db.select().from(loginAttempts).where(eq(loginAttempts.username, attemptKey)).get();
-		if (attempt?.lockedUntil && attempt.lockedUntil > now.toISOString()) {
+		const address = getClientAddress();
+		if (!reserveAttempt(username, address)) {
 			return fail(429, { error: 'Trop de tentatives. Réessaie dans quelques minutes.' });
 		}
 
+		const account = await db.select().from(users).where(eq(users.username, username)).get();
+		// Unknown names still pay for a scrypt, so that timing does not reveal which accounts exist.
 		const passwordMatches = account
 			? await verifyPassword(password, account.passwordSalt, account.passwordHash)
 			: await verifyPassword(password, 'bootstrap-placeholder-salt', '00');
 
-		if (!account || !matchesUsername || !passwordMatches) {
-			db.transaction(() => {
-				const latest = db.select().from(loginAttempts).where(eq(loginAttempts.username, attemptKey)).get();
-				const failures = (latest?.failures ?? 0) + 1;
-				const lockedUntil = failures >= MAX_FAILURES ? new Date().valueOf() + LOCKOUT_MS : null;
-				const lockTime = lockedUntil ? new Date(lockedUntil).toISOString() : null;
-				db.insert(loginAttempts).values({ username: attemptKey, failures, lockedUntil: lockTime })
-					.onConflictDoUpdate({ target: loginAttempts.username, set: { failures, lockedUntil: lockTime } }).run();
-			});
+		if (!account?.isActive || !passwordMatches) {
 			return fail(400, { error: 'Identifiant ou mot de passe incorrect.' });
 		}
 
-		await db.delete(loginAttempts).where(eq(loginAttempts.username, attemptKey)).run();
+		clearAttempts(username, address);
 		const token = createSession(account.id, true);
 		cookies.set(SESSION_COOKIE, token, sessionCookieOptions());
 		throw redirect(303, '/');

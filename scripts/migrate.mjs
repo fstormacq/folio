@@ -8,7 +8,9 @@ const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const migrationsDirectory = resolve(projectRoot, 'migrations');
 const databasePath = process.env.DATABASE_PATH ?? './data/app.sqlite';
 
-await mkdir(dirname(resolve(databasePath)), { recursive: true });
+// New folder and database files are private to the owner; existing ones keep their mode.
+process.umask(0o077);
+await mkdir(dirname(resolve(databasePath)), { recursive: true, mode: 0o700 });
 const database = new Database(databasePath);
 database.pragma('foreign_keys = ON');
 database.pragma('journal_mode = WAL');

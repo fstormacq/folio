@@ -111,12 +111,13 @@ export const actions: Actions = {
 		const admin = requireAdmin(locals.user);
 		const parsed = passwordResetInput.safeParse(formObject(await request.formData()));
 		if (!parsed.success) return fail(400, { error: parsed.error.issues[0]?.message ?? 'Vérifie le mot de passe.' });
-		const target = await db.select({ id: users.id }).from(users).where(eq(users.id, parsed.data.userId)).get();
+		const target = await db.select({ id: users.id, username: users.username }).from(users).where(eq(users.id, parsed.data.userId)).get();
 		if (!target) return fail(404, { error: 'Ce compte est introuvable.' });
 		const password = await hashPassword(parsed.data.password);
 		await db.transaction((tx) => {
 			tx.update(users).set({ passwordHash: password.hash, passwordSalt: password.salt }).where(eq(users.id, target.id)).run();
 			tx.delete(sessions).where(eq(sessions.userId, target.id)).run();
+			tx.delete(loginAttempts).where(eq(loginAttempts.username, target.username)).run();
 		});
 		if (target.id === admin.id) {
 			cookies.set(SESSION_COOKIE, createSession(admin.id), sessionCookieOptions());

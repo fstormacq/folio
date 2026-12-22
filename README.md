@@ -12,7 +12,7 @@ docker compose up -d --build
 
 Ouvre ensuite `http://localhost:3000`. Au premier lancement, la page de configuration crée le premier compte, qui reçoit le rôle administrateur. Aucun fichier `.env`, jeton de bootstrap ou secret à générer n’est nécessaire. L’administrateur peut créer des comptes, choisir leur rôle, les désactiver, réinitialiser leur mot de passe ou les supprimer (avec toutes leurs données) depuis **Comptes**.
 
-Le port est publié sur `127.0.0.1` pour un proxy installé sur la machine hôte. Pour utiliser une origine HTTPS derrière ce proxy, définis `ORIGIN=https://suivi.example.net` dans `.env` ou dans l’environnement avant de lancer Compose ; le cookie de session sera alors marqué `Secure`. Le fuseau par défaut est `Europe/Brussels` et peut être remplacé par `APP_TIMEZONE`.
+Le port est publié sur `127.0.0.1` pour un proxy installé sur la machine hôte. Pour utiliser une origine HTTPS derrière ce proxy, définis `ORIGIN=https://suivi.example.net` dans `.env` ou dans l’environnement avant de lancer Compose ; le cookie de session sera alors marqué `Secure`. Définis aussi `ADDRESS_HEADER=X-Forwarded-For` si le proxy écrase cet en-tête avec l’adresse du client : sans cela, tous les visiteurs partagent l’adresse du proxy pour la limite de connexion. Le fuseau par défaut est `Europe/Brussels` et peut être remplacé par `APP_TIMEZONE`.
 
 La base se trouve dans le volume Docker local `app-data`. `docker compose down` conserve les données ; `docker compose down -v` supprime aussi le volume et toutes les données. Crée une sauvegarde cohérente du volume avant une mise à jour de schéma. Les commandes d’export et de sauvegarde intégrées restent à développer.
 
@@ -65,7 +65,7 @@ Chaque compte a ses propres quadrimestres, cours, chapitres et sessions. Les req
 
 Un compte désactivé ne peut plus se connecter et ses sessions sont invalidées. Ses données restent conservées. Il faut conserver au moins un administrateur actif ; l’administrateur connecté ne peut pas se désactiver ni retirer son propre rôle.
 
-L’initialisation n’utilise aucun jeton de bootstrap, et l’application n’expose pas de jeton d’API. Comme toute connexion web, l’authentification utilise un cookie de session opaque : seul son hachage est stocké dans SQLite. Le cookie est HttpOnly, SameSite=Lax, expire après 14 jours et est invalidé à la déconnexion. Les mots de passe sont hachés avec `scrypt` et un sel aléatoire ; après cinq échecs de connexion, le compte est verrouillé pendant 15 minutes.
+L’initialisation n’utilise aucun jeton de bootstrap, et l’application n’expose pas de jeton d’API. Comme toute connexion web, l’authentification utilise un cookie de session opaque : seul son hachage est stocké dans SQLite. Le cookie est HttpOnly, SameSite=Lax, expire après 14 jours et est invalidé à la déconnexion. Les mots de passe sont hachés avec `scrypt` et un sel aléatoire ; après cinq échecs de connexion pour un nom depuis une même adresse, cette adresse doit attendre 15 minutes ; les autres appareils ne sont pas bloqués. Réinitialiser le mot de passe lève l’attente.
 
 ## Utilisation
 
@@ -110,7 +110,7 @@ Pas encore livré : projets et tâches, calendriers, export/import, sauvegardes 
 
 La demande actuelle de plusieurs utilisateurs remplace ici la proposition initiale des documents de spécification, qui décrivait un propriétaire unique. Les exigences fonctionnelles confirmées restent la structure quadrimestre → cours → chapitres, les trois états indépendants, leurs dates et la persistance.
 
-Valeurs par défaut proposées appliquées : interface française, trois états (`not_started`, `in_progress`, `done`), pourcentages indépendants par axe fondés sur les chapitres terminés renseignés, sessions locales avec `scrypt`, fuseau `Europe/Brussels`, mot de passe d’au moins 8 caractères et verrouillage après cinq tentatives erronées. Les dates de pré-blocus sont facultatives mais doivent être renseignées ensemble; lorsqu’elles existent, la phase « Pré-blocus » est affichée sur cette période. Les crédits restent informatifs.
+Valeurs par défaut proposées appliquées : interface française, trois états (`not_started`, `in_progress`, `done`), pourcentages indépendants par axe fondés sur les chapitres terminés renseignés, sessions locales avec `scrypt`, fuseau `Europe/Brussels`, mot de passe d’au moins 8 caractères et attente de 15 minutes après cinq tentatives erronées. Les dates de pré-blocus sont facultatives mais doivent être renseignées ensemble; lorsqu’elles existent, la phase « Pré-blocus » est affichée sur cette période. Les crédits restent informatifs.
 
 L’architecture reste un seul service applicatif et une base SQLite locale. Aucun service ou package significatif n’a été ajouté pour la gestion des utilisateurs. Le CSS natif et les migrations SQL explicites sont conservés au lieu d’ajouter Tailwind ou Drizzle Kit ; Drizzle ORM continue de fournir les accès SQL typés.
 
