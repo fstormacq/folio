@@ -46,6 +46,8 @@ export type ExamSession = {
 };
 
 function stateOf(course: ExamCourse, today: string): ExamState {
+	// A failed exam moved to a later date is to be sat again.
+	if (course.examGrade !== null && course.examGrade < PASS_GRADE && course.examDate && course.examDate > today) return 'upcoming';
 	if (course.examGrade !== null) return course.examGrade >= PASS_GRADE ? 'passed' : 'failed';
 	if (!course.examDate) return 'unscheduled';
 	if (course.examDate === today) return 'today';

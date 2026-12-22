@@ -20,7 +20,7 @@
 	const activePlans = $derived(planned.filter((course) => course.plan.chaptersPerDay !== null || course.plan.status === 'exam_today'));
 	const backlog = $derived(courses.filter((course) => course.plan.notesBacklog > 0));
 	const nextExam = $derived(
-		[...courses].filter((course) => course.plan.daysLeft >= 0 && course.plan.status !== 'empty')
+		[...courses].filter((course) => course.plan.daysLeft >= 0 && course.plan.status !== 'empty' && !(course.plan.examDateIsEstimated && course.plan.daysLeft <= 0))
 			.sort((a, b) => a.plan.examDate.localeCompare(b.plan.examDate) || (a.examTime ?? '').localeCompare(b.examTime ?? ''))[0] ?? null
 	);
 	const exams = $derived(courses.filter((course) => course.plan.status !== 'empty').map((course) => ({ date: course.plan.examDate, label: course.name, estimated: course.plan.examDateIsEstimated })));
@@ -129,7 +129,7 @@
 					</div>
 				{:else}
 					<div class="card card-pad calm-card">
-						<p>{courses.some((course) => course.plan.status === 'empty') ? 'Ajoute des chapitres à tes cours pour obtenir un plan quotidien.' : 'Rien à planifier : tout est étudié ou les examens sont passés.'}</p>
+						<p>{courses.some((course) => course.plan.status === 'undated') ? 'Fixe la date de tes examens pour obtenir un plan quotidien.' : courses.some((course) => course.plan.status === 'empty') ? 'Ajoute des chapitres à tes cours pour obtenir un plan quotidien.' : 'Rien à planifier : tout est étudié ou les examens sont passés.'}</p>
 					</div>
 				{/if}
 				{#if backlog.length}

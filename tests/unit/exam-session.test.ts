@@ -29,6 +29,18 @@ describe('session d’examens : états', () => {
 		expect(stateOf(course('a', { examDate: '2027-01-07', examGrade: 9.9 }))).toBe('failed');
 	});
 
+	it('remet à venir un examen raté replanifié en seconde session', () => {
+		const session = examSession([course('a', { examDate: '2027-01-20', examGrade: 7 })], TODAY);
+		expect(session.upcoming.map((exam) => exam.id)).toEqual(['a']);
+		expect(session.past).toHaveLength(0);
+		expect(session.credits).toMatchObject({ failed: 0, pending: 5 });
+	});
+
+	it('garde réussi un examen noté dont la date est future, et raté un examen noté le jour même', () => {
+		expect(stateOf(course('a', { examDate: '2027-01-20', examGrade: 12 }))).toBe('passed');
+		expect(stateOf(course('a', { examDate: TODAY, examGrade: 7 }))).toBe('failed');
+	});
+
 	it('traite un cours noté sans date comme réussi ou raté', () => {
 		const session = examSession([course('ok', { examGrade: 14 }), course('ko', { examGrade: 4 })], TODAY);
 		expect(session.exams).toHaveLength(0);

@@ -38,11 +38,11 @@ export const phaseLabels: Record<SemesterPhase, string> = {
 
 export const planStatusLabels: Record<PlanStatus, string> = {
 	empty: 'Aucun chapitre', done: 'Tout étudié', past: 'Examen passé', exam_today: 'Examen aujourd’hui',
-	on_track: 'Dans les temps', behind: 'À accélérer', no_pace: 'Pas encore de rythme'
+	on_track: 'Dans les temps', behind: 'À accélérer', no_pace: 'Pas encore de rythme', undated: 'Date à fixer'
 };
 
 export const planStatusTone: Record<PlanStatus, 'success' | 'warning' | 'neutral' | 'accent'> = {
-	empty: 'neutral', done: 'success', past: 'neutral', exam_today: 'accent', on_track: 'success', behind: 'warning', no_pace: 'neutral'
+	empty: 'neutral', done: 'success', past: 'neutral', exam_today: 'accent', on_track: 'success', behind: 'warning', no_pace: 'neutral', undated: 'warning'
 };
 
 /** Suggests a semester name and academic year from its start date (Belgian calendar). */

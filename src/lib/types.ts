@@ -3,7 +3,7 @@
 export type Axis = 'seen' | 'notes' | 'study';
 export type ProgressState = 'not_started' | 'in_progress' | 'done';
 export type SemesterPhase = 'upcoming' | 'courses' | 'pre_blocus' | 'break' | 'exams' | 'finished';
-export type PlanStatus = 'empty' | 'done' | 'past' | 'exam_today' | 'on_track' | 'behind' | 'no_pace';
+export type PlanStatus = 'empty' | 'done' | 'past' | 'exam_today' | 'on_track' | 'behind' | 'no_pace' | 'undated';
 
 export type AxisProgress = { done: number; inProgress: number; total: number; percent: number | null };
 export type Progress = Record<Axis, AxisProgress>;
@@ -73,3 +73,5 @@ export type Chapter = {
 export type SessionInsight = { title: string; body: string; /** Course id → short line. */ exams: Record<string, string> };
 /** aside: an optional light remark from the model, shown under the analysis. */
 export type CourseInsight = { summary: string; nextStep: string; aside?: string };
+/** Null: no text to show. Pending: the page has to ask for it; the key changes with the facts. */
+export type Insight<T> = { state: 'ready'; value: T } | { state: 'pending'; key: string } | null;
