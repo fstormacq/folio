@@ -81,6 +81,8 @@ export const chapters = sqliteTable(
 		title: text('title').notNull(),
 		description: text('description'),
 		position: integer('position').notNull().default(0),
+		pages: integer('pages'),
+		effort: real('effort').notNull().default(1),
 		seenStatus: text('seen_status', { enum: ['not_started', 'in_progress', 'done'] })
 			.notNull()
 			.default('not_started'),
@@ -102,6 +104,8 @@ export const chapters = sqliteTable(
 	(table) => [
 		index('chapters_course_position_idx').on(table.courseId, table.position),
 		check('chapter_title_nonempty', sql`length(trim(${table.title})) > 0`),
+		check('chapter_pages_valid', sql`${table.pages} is null or (${table.pages} >= 1 and ${table.pages} <= 5000)`),
+		check('chapter_effort_valid', sql`${table.effort} > 0 and ${table.effort} <= 4`),
 		check('chapter_position_nonnegative', sql`${table.position} >= 0`),
 		stateCheck('seen_status'),
 		stateCheck('notes_status'),

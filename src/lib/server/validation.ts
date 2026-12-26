@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { effortChoices, MAX_PAGES } from '$lib/chapter-weight';
 
 export const progressStates = ['not_started', 'in_progress', 'done'] as const;
 export type ProgressState = (typeof progressStates)[number];
@@ -119,6 +120,15 @@ const linesInput = (max: number, label: string) =>
 
 export const coursesBulkInput = z.object({ semesterId: z.string().uuid(), names: linesInput(160, 'cours') });
 
+const chapterPages = z
+	.union([z.literal(''), z.string().trim().regex(/^\d{1,4}$/, 'Indique un nombre entier de pages.')])
+	.transform((value) => (value ? Number(value) : null))
+	.refine((value) => value === null || (value >= 1 && value <= MAX_PAGES), `Le nombre de pages doit être compris entre 1 et ${MAX_PAGES}.`);
+const chapterEffort = z
+	.string()
+	.transform((value) => Number(value.replace(',', '.')))
+	.refine((value) => effortChoices.some((choice) => choice.value === value), 'Choisis un effort de la liste.');
+
 export const chapterInput = z.object({
 	courseId: z.string().uuid(),
 	title: z.string().trim().min(1, 'Le titre du chapitre est obligatoire.').max(200),
@@ -127,7 +137,12 @@ export const chapterInput = z.object({
 
 export const chaptersBulkInput = z.object({ courseId: z.string().uuid(), titles: linesInput(200, 'chapitre') });
 
-export const chapterUpdateInput = chapterInput.omit({ courseId: true }).extend({ chapterId: z.string().uuid() });
+export const chapterUpdateInput = chapterInput.omit({ courseId: true }).extend({
+	chapterId: z.string().uuid(),
+	// Absent fields keep the stored values; empty pages clear them.
+	pages: chapterPages.optional(),
+	effort: chapterEffort.optional()
+});
 
 export const axes = ['seen', 'notes', 'study'] as const;
 export type Axis = (typeof axes)[number];
@@ -164,6 +179,13 @@ export const chapterBulkInput = z.object({
 export const chapterBulkDeleteInput = z.object({
 	chapterIds: z.array(z.string().uuid()).min(1, 'Sélectionne au moins un chapitre.').max(MAX_BULK_IDS)
 });
+
+/** Three parallel lists, one entry per chapter. */
+export const chapterWeightsInput = z.object({
+	chapterIds: z.array(z.string().uuid()).min(1, 'Ajoute d’abord des chapitres.').max(MAX_BULK_IDS),
+	pages: z.array(chapterPages),
+	efforts: z.array(chapterEffort)
+}).refine((value) => value.pages.length === value.chapterIds.length && value.efforts.length === value.chapterIds.length, 'Demande invalide.');
 
 export const chapterMoveInput = z.object({ chapterId: z.string().uuid(), direction: z.enum(['up', 'down']) });
 

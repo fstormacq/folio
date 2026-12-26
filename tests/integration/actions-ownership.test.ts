@@ -96,7 +96,8 @@ describe('isolation entre utilisateurs', () => {
 			['deleteChapter', c.deleteChapter, [['chapterId', c1]]],
 			['deleteChapters', c.deleteChapters, [['chapterIds', c1], ['chapterIds', c2]]],
 			['createChapter', c.createChapter, [['courseId', a.courseId], ['title', 'Intrus']]],
-			['createChapters', c.createChapters, [['courseId', a.courseId], ['titles', 'Un\nDeux']]]
+			['createChapters', c.createChapters, [['courseId', a.courseId], ['titles', 'Un\nDeux']]],
+			['updateChapterWeights', c.updateChapterWeights, [['chapterIds', c1], ['pages', '10'], ['efforts', '2']]]
 		];
 		for (const [name, action, entries] of cases) {
 			const result = await call(action, b.user, entries);
@@ -111,6 +112,43 @@ describe('isolation entre utilisateurs', () => {
 		expect(result.status).toBe(404);
 		expect(t.chapterRow(t.b.chapterIds[0]).seenStatus).toBe('not_started');
 		expect(t.chapterRow(t.a.chapterIds[0]).seenStatus).toBe('not_started');
+	});
+
+	it('enregistre les pages et l’effort de plusieurs chapitres, en tout-ou-rien', async () => {
+		const t = await setup();
+		const [c1, c2] = t.a.chapterIds;
+		const save = (entries: [string, string][]) => t.call(t.chapterActions.updateChapterWeights, t.a.user, entries);
+		expect((await save([['chapterIds', c1], ['chapterIds', c2], ['pages', '200'], ['pages', ''], ['efforts', '1.5'], ['efforts', '2']])).ok).toBe(true);
+		expect(t.chapterRow(c1)).toMatchObject({ pages: 200, effort: 1.5 });
+		expect(t.chapterRow(c2)).toMatchObject({ pages: null, effort: 2 });
+
+		const before = t.snapshot();
+		for (const entries of [
+			[['chapterIds', c1], ['pages', '10'], ['pages', '20'], ['efforts', '1']],
+			[['chapterIds', c1], ['pages', '10'], ['efforts', '3']],
+			[['chapterIds', c1], ['chapterIds', c1], ['pages', '10'], ['pages', '10'], ['efforts', '1'], ['efforts', '1']]
+		] as [string, string][][]) expect((await save(entries)).status).toBe(400);
+		expect((await save([['chapterIds', c1], ['chapterIds', t.b.chapterIds[0]], ['pages', '1'], ['pages', '1'], ['efforts', '1'], ['efforts', '1']])).status).toBe(404);
+		expect(t.snapshot()).toBe(before);
+	});
+
+	it('garde les pages et l’effort quand on renomme sans les envoyer', async () => {
+		const t = await setup();
+		const [c1] = t.a.chapterIds;
+		const update = (entries: [string, string][]) => t.call(t.chapterActions.updateChapter, t.a.user, [['chapterId', c1], ['title', 'Nouveau'], ...entries]);
+		await update([['pages', '80'], ['effort', '0.5']]);
+		await update([]);
+		expect(t.chapterRow(c1)).toMatchObject({ title: 'Nouveau', pages: 80, effort: 0.5 });
+		await update([['pages', '']]);
+		expect(t.chapterRow(c1)).toMatchObject({ pages: null, effort: 0.5 });
+	});
+
+	it('lit les pages et l’effort d’une liste collée', async () => {
+		const t = await setup();
+		await t.call(t.chapterActions.createChapters, t.a.user, [['courseId', t.a.courseId], ['titles', 'Vecteurs | 200 | 1,5\nMatrices']]);
+		const rows = t.db.select().from(t.schema.chapters).where(eq(t.schema.chapters.courseId, t.a.courseId)).all();
+		expect(rows.find((row) => row.title === 'Vecteurs')).toMatchObject({ pages: 200, effort: 1.5 });
+		expect(rows.find((row) => row.title === 'Matrices')).toMatchObject({ pages: null, effort: 1 });
 	});
 
 	it('traite deleteChapters en tout-ou-rien avec un id étranger', async () => {

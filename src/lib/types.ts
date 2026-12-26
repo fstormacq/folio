@@ -5,7 +5,8 @@ export type ProgressState = 'not_started' | 'in_progress' | 'done';
 export type SemesterPhase = 'upcoming' | 'courses' | 'pre_blocus' | 'break' | 'exams' | 'finished';
 export type PlanStatus = 'empty' | 'done' | 'past' | 'exam_today' | 'on_track' | 'behind' | 'no_pace' | 'undated';
 
-export type AxisProgress = { done: number; inProgress: number; total: number; percent: number | null };
+/** Counts are chapters; `percent` follows their weight (pages × effort). */
+export type AxisProgress = { done: number; inProgress: number; total: number; doneWeight: number; totalWeight: number; percent: number | null };
 export type Progress = Record<Axis, AxisProgress>;
 
 export type Semester = {
@@ -58,6 +59,9 @@ export type Chapter = {
 	title: string;
 	description: string | null;
 	position: number;
+	/** Null when unknown: the weight is then estimated. */
+	pages: number | null;
+	effort: number;
 	seenStatus: ProgressState;
 	seenStartedOn: string | null;
 	seenCompletedOn: string | null;

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import AxisChip from './AxisChip.svelte';
+	import { weightCaption } from './ChapterWeights.svelte';
 	import { postAction, submit } from '$lib/client/forms';
 	import { toast } from '$lib/client/toast.svelte';
 	import { axisLongLabels, nextState, stateLabels } from '$lib/format';
@@ -17,6 +18,7 @@
 	} = $props();
 
 	const axes: Axis[] = ['seen', 'notes', 'study'];
+	const weight = $derived(weightCaption(chapter));
 	let pending = $state<Partial<Record<Axis, ProgressState>>>({});
 	const statusOf = (axis: Axis) => pending[axis] ?? chapter[`${axis}Status`];
 	const allDone = $derived(axes.every((axis) => statusOf(axis) === 'done'));
@@ -54,6 +56,7 @@
 		<span class="copy">
 			<strong>{chapter.title}</strong>
 			{#if chapter.description}<span class="desc">{chapter.description}</span>{/if}
+			{#if weight}<span class="desc numeric">{weight}</span>{/if}
 		</span>
 	</button>
 	{#if selecting}

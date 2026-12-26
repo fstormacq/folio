@@ -14,10 +14,13 @@ export function civilToday(timeZone = process.env.APP_TIMEZONE || 'Europe/Brusse
 }
 
 /**
- * One chapter. Ages are in days before today; null means "not started".
+ * One chapter, "title | pages | effort" (some courses have none, to show the estimates). Ages are in days before today; null means "not started".
  * `study` is [started, completed]; a null completion means "in progress".
  */
-const ch = (title, seen = null, notes = null, study = null) => ({ title, seen, notes, study });
+const ch = (line, seen = null, notes = null, study = null) => {
+	const [title, pages, effort] = line.split(' | ');
+	return { title, pages: pages ? Number(pages) : null, effort: effort ? Number(effort) : 1, seen, notes, study };
+};
 
 const semesters = [
 	{
@@ -27,30 +30,30 @@ const semesters = [
 			{
 				name: 'Analyse I', code: 'MATH-101', credits: 6, exam: 9, time: '08:30',
 				chapters: [
-					ch('Nombres réels et suites', 90, 85, [40, 38]), ch('Limites et continuité', 80, 74, [30, 28]),
-					ch('Dérivées', 70, 66, [6, 5]), ch('Intégrales', 60, 50, [4, 3]),
-					ch('Séries', 40, 30, [2, 1]), ch('Équations différentielles', 20, 12)
+					ch('Nombres réels et suites | 35', 90, 85, [40, 38]), ch('Limites et continuité | 30', 80, 74, [30, 28]),
+					ch('Dérivées | 40', 70, 66, [6, 5]), ch('Intégrales | 45 | 1.5', 60, 50, [4, 3]),
+					ch('Séries | 30 | 1.5', 40, 30, [2, 1]), ch('Équations différentielles | 35 | 2', 20, 12)
 				]
 			},
 			{
 				name: 'Chimie générale', code: 'CHIM-110', credits: 5, exam: 13, time: '14:00',
 				chapters: [
-					ch('Introduction et unités', 88, 80, [35, 35]), ch('Structure de la matière', 75, 70, [2, null]),
-					ch('Thermochimie', 55, 45), ch('Équilibres et acides', 35, null), ch('Électrochimie', 15, null)
+					ch('Introduction et unités | 20 | 0.5', 88, 80, [35, 35]), ch('Structure de la matière | 60', 75, 70, [2, null]),
+					ch('Thermochimie | 200', 55, 45), ch('Équilibres et acides | 70 | 1.5', 35, null), ch('Électrochimie | 20', 15, null)
 				]
 			},
 			{
 				name: 'Économie politique', code: 'ECON-120', credits: 4, exam: 17, time: '09:00',
 				chapters: [
-					ch('Offre et demande', 86, 80), ch('Théorie du consommateur', 64, 60),
-					ch('Marchés et concurrence', 43, 40), ch('Macroéconomie', 18, null)
+					ch('Offre et demande | 25 | 0.75', 86, 80), ch('Théorie du consommateur | 40', 64, 60),
+					ch('Marchés et concurrence | 35', 43, 40), ch('Macroéconomie | 50', 18, null)
 				]
 			},
 			{
 				name: 'Physique', code: 'PHYS-101', credits: 6, exam: 18, time: '08:30',
 				chapters: [
-					ch('Cinématique', 85, 80, [33, 31]), ch('Dynamique', 70, 61), ch('Énergie et travail', 55, 50),
-					ch('Mécanique des fluides', 40, null), ch('Thermodynamique', 25, null), ch('Électromagnétisme', 12, null)
+					ch('Cinématique | 40', 85, 80, [33, 31]), ch('Dynamique | 55 | 1.5', 70, 61), ch('Énergie et travail | 45', 55, 50),
+					ch('Mécanique des fluides | 60 | 1.5', 40, null), ch('Thermodynamique | 80 | 2', 25, null), ch('Électromagnétisme | 90 | 2', 12, null)
 				]
 			},
 			{
@@ -70,7 +73,7 @@ const semesters = [
 		courses: [
 			{
 				name: 'Algorithmique', code: 'INFO-201', credits: 6, exam: 61, time: '08:30', expected: 8,
-				chapters: [ch('Complexité', 38, 36, [30, 28]), ch('Tris', 30, 27, [15, 12]), ch('Arbres', 20, 14, [5, 3]), ch('Graphes', 6, null), ch('Programmation dynamique')]
+				chapters: [ch('Complexité | 25', 38, 36, [30, 28]), ch('Tris | 30', 30, 27, [15, 12]), ch('Arbres | 40 | 1.5', 20, 14, [5, 3]), ch('Graphes | 45 | 1.5', 6, null), ch('Programmation dynamique')]
 			},
 			{
 				name: 'Statistiques', code: 'MATH-210', credits: 5, exam: 66, time: '14:00',
@@ -124,7 +127,7 @@ export function seedSandbox(database, today) {
 				course.chapters.forEach((chapter, index) => {
 					const [studyStart, studyEnd] = chapter.study ?? [null, null];
 					insert('chapters', {
-						id: randomUUID(), course_id: courseId, title: chapter.title, description: null, position: index,
+						id: randomUUID(), course_id: courseId, title: chapter.title, description: null, position: index, pages: chapter.pages, effort: chapter.effort,
 						seen_status: chapter.seen === null ? 'not_started' : 'done', seen_started_on: ago(chapter.seen), seen_completed_on: ago(chapter.seen),
 						notes_status: chapter.notes === null ? 'not_started' : 'done', notes_started_on: ago(chapter.notes), notes_completed_on: ago(chapter.notes),
 						study_status: studyStart === null ? 'not_started' : studyEnd === null ? 'in_progress' : 'done', study_started_on: ago(studyStart), study_completed_on: ago(studyEnd),

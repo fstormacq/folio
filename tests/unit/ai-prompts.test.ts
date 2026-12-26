@@ -20,7 +20,7 @@ const fullSession = () => examSession([
 
 function summary(chapters: Parameters<typeof planCourse>[0]['chapters'], examGrade: number | null = null, today = TODAY): CourseSummary {
 	const plan = planCourse({ chapters, expectedChapterCount: null, examDate: '2027-01-20', fallbackExamDate: '2027-01-20' }, today);
-	const progress = (done: number) => ({ done, inProgress: 0, total: chapters.length, percent: 0 });
+	const progress = (done: number) => ({ done, inProgress: 0, total: chapters.length, doneWeight: done, totalWeight: chapters.length, percent: 0 });
 	return {
 		id: 'c1', name: 'Chimie', universityCode: null, description: null, credits: 6, examDate: '2027-01-20', examTime: null,
 		expectedChapterCount: null, examGrade, chapterCount: chapters.length,

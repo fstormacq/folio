@@ -52,7 +52,7 @@ function sample(feature: 'sessionMessages' | 'courseAnalysis', today: string, ke
 	}));
 	const titles = ['Atomes et liaisons', 'Stœchiométrie', 'Gaz parfaits', 'Thermochimie', 'Cinétique', 'Équilibres', 'Acides et bases', 'Oxydoréduction', 'Électrochimie', 'Solutions', 'Chimie organique', 'Révision générale']
 		.map((title, index) => ({ title, position: index, studyStatus: chapters[index].studyStatus as 'done' | 'not_started' }));
-	const progress = (done: number) => ({ done, inProgress: 0, total: 12, percent: Math.round((done / 12) * 100) });
+	const progress = (done: number) => ({ done, inProgress: 0, total: 12, doneWeight: done, totalWeight: 12, percent: Math.round((done / 12) * 100) });
 	const course: CourseSummary = {
 		id: 'sample', name: 'Chimie générale', universityCode: null, description: null, credits: 6, examDate, examTime: null,
 		expectedChapterCount: null, examGrade: null, chapterCount: 12,

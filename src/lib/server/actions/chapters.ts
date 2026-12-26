@@ -1,6 +1,7 @@
 import { fail, type Action } from '@sveltejs/kit';
 import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
+import { parseChapterLine } from '$lib/chapter-weight';
 import { db } from '$lib/server/db';
 import { chapters } from '$lib/server/db/schema';
 import { updateAxisProgress, validateAxisDates, type AxisDates } from '$lib/server/domain/chapter-progress';
@@ -16,6 +17,7 @@ import {
 	chapterProgressInput,
 	chaptersBulkInput,
 	chapterUpdateInput,
+	chapterWeightsInput,
 	formObject,
 	formObjectWithArrays,
 	idInput,
@@ -73,7 +75,7 @@ export const createChapter: Action = async (event) => {
 	await db.insert(chapters).values({
 		id: randomUUID(),
 		courseId: parsed.data.courseId,
-		title: parsed.data.title,
+		...parseChapterLine(parsed.data.title),
 		description: parsed.data.description,
 		position: await nextPosition(parsed.data.courseId),
 		createdAt: now,
@@ -90,8 +92,8 @@ export const createChapters: Action = async (event) => {
 	const now = timestamp();
 	const start = await nextPosition(parsed.data.courseId);
 	db.transaction((tx) => {
-		parsed.data.titles.forEach((title, index) => {
-			tx.insert(chapters).values({ id: randomUUID(), courseId: parsed.data.courseId, title, position: start + index, createdAt: now, updatedAt: now }).run();
+		parsed.data.titles.forEach((line, index) => {
+			tx.insert(chapters).values({ id: randomUUID(), courseId: parsed.data.courseId, ...parseChapterLine(line), position: start + index, createdAt: now, updatedAt: now }).run();
 		});
 	});
 	const count = parsed.data.titles.length;
@@ -104,9 +106,24 @@ export const updateChapter: Action = async (event) => {
 	if (!parsed.success) return fail(400, { error: issueMessage(parsed.error) });
 	const chapter = ownedChapter(user.id, parsed.data.chapterId);
 	if (!chapter) return fail(404, { error: 'Ce chapitre est introuvable.' });
-	await db.update(chapters).set({ title: parsed.data.title, description: parsed.data.description, updatedAt: timestamp() })
+	await db.update(chapters).set({ title: parsed.data.title, description: parsed.data.description, pages: parsed.data.pages, effort: parsed.data.effort, updatedAt: timestamp() })
 		.where(eq(chapters.id, chapter.id)).run();
 	return { ok: true, message: 'Chapitre enregistré' };
+};
+
+/** Pages and effort of several chapters at once. */
+export const updateChapterWeights: Action = async (event) => {
+	const user = requireUser(event);
+	const parsed = chapterWeightsInput.safeParse(formObjectWithArrays(await event.request.formData(), ['chapterIds', 'pages', 'efforts']));
+	if (!parsed.success) return fail(400, { error: issueMessage(parsed.error) });
+	const { chapterIds, pages, efforts } = parsed.data;
+	if (new Set(chapterIds).size !== chapterIds.length) return fail(400, { error: 'Demande invalide.' });
+	if (ownedChapters(user.id, chapterIds).length !== chapterIds.length) return fail(404, { error: 'Certains chapitres sont introuvables.' });
+	const now = timestamp();
+	db.transaction((tx) => {
+		chapterIds.forEach((id, index) => tx.update(chapters).set({ pages: pages[index], effort: efforts[index], updatedAt: now }).where(eq(chapters.id, id)).run());
+	});
+	return { ok: true, message: 'Pages et effort enregistrés' };
 };
 
 /** One tap on an axis chip: changes a single axis, dates are filled automatically. */

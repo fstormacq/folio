@@ -20,7 +20,7 @@ describe('migration SQLite et persistance', () => {
 		const path = join(temporaryDirectory, 'app.sqlite');
 		let database = new Database(path);
 		database.pragma('foreign_keys = ON');
-		expect(await applyMigrations(database, migrationsDirectory)).toEqual(['0001_initial.sql', '0002_multi_user.sql', '0003_pre_blocus_dates.sql', '0004_course_exams.sql', '0005_exam_grades.sql', '0006_ai_insights.sql', '0007_ai_insight_cleanup.sql', '0008_login_attempts.sql']);
+		expect(await applyMigrations(database, migrationsDirectory)).toEqual(['0001_initial.sql', '0002_multi_user.sql', '0003_pre_blocus_dates.sql', '0004_course_exams.sql', '0005_exam_grades.sql', '0006_ai_insights.sql', '0007_ai_insight_cleanup.sql', '0008_login_attempts.sql', '0009_chapter_weight.sql']);
 		expect(await applyMigrations(database, migrationsDirectory)).toEqual([]);
 
 		const now = new Date().toISOString();
@@ -63,7 +63,7 @@ describe('migration SQLite et persistance', () => {
 		expect(database.prepare('SELECT pre_blocus_start_date, pre_blocus_end_date FROM semesters WHERE id = ?').get('sem-1'))
 			.toEqual({ pre_blocus_start_date: '2026-11-20', pre_blocus_end_date: '2026-11-25' });
 		expect(database.prepare('SELECT count(*) AS count FROM sessions').get()).toEqual({ count: 1 });
-		expect(database.prepare('SELECT count(*) AS count FROM schema_migrations').get()).toEqual({ count: 8 });
+		expect(database.prepare('SELECT count(*) AS count FROM schema_migrations').get()).toEqual({ count: 9 });
 		database.close();
 	});
 
@@ -82,7 +82,7 @@ describe('migration SQLite et persistance', () => {
 			VALUES (?, ?, ?, ?, ?, ?)`).run(1, 'Ancien', 'old-hash', 'old-salt', 'legacy-sem', now);
 		database.prepare('INSERT INTO sessions (token_hash, expires_at, created_at) VALUES (?, ?, ?)')
 			.run('old-session', '2027-01-01T00:00:00.000Z', now);
-		expect(await applyMigrations(database, migrationsDirectory)).toEqual(['0002_multi_user.sql', '0003_pre_blocus_dates.sql', '0004_course_exams.sql', '0005_exam_grades.sql', '0006_ai_insights.sql', '0007_ai_insight_cleanup.sql', '0008_login_attempts.sql']);
+		expect(await applyMigrations(database, migrationsDirectory)).toEqual(['0002_multi_user.sql', '0003_pre_blocus_dates.sql', '0004_course_exams.sql', '0005_exam_grades.sql', '0006_ai_insights.sql', '0007_ai_insight_cleanup.sql', '0008_login_attempts.sql', '0009_chapter_weight.sql']);
 		expect(database.prepare('SELECT id, username, password_hash, password_salt, role, active_semester_id FROM users').get())
 			.toEqual({ id: 'legacy-owner', username: 'Ancien', password_hash: 'old-hash', password_salt: 'old-salt', role: 'admin', active_semester_id: 'legacy-sem' });
 		expect(database.prepare('SELECT user_id FROM semesters WHERE id = ?').get('legacy-sem')).toEqual({ user_id: 'legacy-owner' });
