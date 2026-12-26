@@ -16,6 +16,17 @@ Le port est publié sur `127.0.0.1` pour un proxy installé sur la machine hôte
 
 La base se trouve dans le volume Docker local `app-data`. `docker compose down` conserve les données ; `docker compose down -v` supprime aussi le volume et toutes les données. Avant d’appliquer une migration, l’application copie la base dans `/data/backups` et garde les 5 dernières copies. Elles sont dans le même volume : elles ne protègent ni d’un `down -v`, ni d’une panne de disque.
 
+## Développement
+
+```sh
+npm install
+npm run dev
+```
+
+`npm run dev` ouvre un **bac à sable** : une base séparée (`data/sandbox.sqlite`) remplie de données fictives et connectée sans mot de passe. Elle contient trois quadrimestres (en blocus, en période de cours, terminé), avec des dates calculées à partir du jour de création. `npm run dev:reset` la recrée. L’IA y est activée et utilise l’Ollama de la machine (`http://localhost:11434`) s’il tourne. La connexion automatique n’existe pas dans une version de production.
+
+`npm run dev:data` démarre sur la base habituelle (`data/app.sqlite` ou `DATABASE_PATH`), avec la connexion normale.
+
 ## Mise à jour sur TrueNAS
 
 Une seule commande met Folio à jour :
@@ -118,7 +129,7 @@ Si le nombre de chapitres prévu dépasse les chapitres saisis, le plan est sign
 - Progression : trois anneaux par cours et synthèse globale. Chaque pourcentage compte les chapitres terminés parmi les chapitres renseignés (ou le nombre prévu s’il est plus grand) pour cet axe; un état « en cours » ne compte pas comme terminé et un cours vide n’affiche pas de faux 0 %.
 - Plan d’étude automatique par cours, calé sur la date d’examen.
 - Migrations SQL versionnées (dont `0004_course_exams.sql`), mise à niveau des données de l’ancien compte propriétaire, SQLite sur volume et tests unitaires/intégration.
-- Aucun jeu de démonstration ni donnée fictive injectée.
+- Aucune donnée fictive hors du bac à sable de développement (`npm run dev`).
 
 Pas encore livré : projets et tâches, calendriers, export/import, réordonnancement par glisser-déposer (seulement monter/descendre). Les exclusions restent en vigueur : pas d’IA dans le cloud (seulement l’IA locale facultative), pas de stockage de supports ou d’éditeur documentaire riche.
 
