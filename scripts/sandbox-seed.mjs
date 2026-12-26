@@ -39,14 +39,14 @@ const semesters = [
 				name: 'Chimie générale', code: 'CHIM-110', credits: 5, exam: 13, time: '14:00',
 				chapters: [
 					ch('Introduction et unités | 20 | 0.5', 88, 80, [35, 35]), ch('Structure de la matière | 60', 75, 70, [2, null]),
-					ch('Thermochimie | 200', 55, 45), ch('Équilibres et acides | 70 | 1.5', 35, null), ch('Électrochimie | 20', 15, null)
+					ch('Thermochimie | 200', 55, 45, [6, 4]), ch('Équilibres et acides | 70 | 1.5', 35, null), ch('Électrochimie | 20', 15, null)
 				]
 			},
 			{
 				name: 'Économie politique', code: 'ECON-120', credits: 4, exam: 17, time: '09:00',
 				chapters: [
 					ch('Offre et demande | 25 | 0.75', 86, 80), ch('Théorie du consommateur | 40', 64, 60),
-					ch('Marchés et concurrence | 35', 43, 40), ch('Macroéconomie | 50', 18, null)
+					ch('Marchés et concurrence | 35', 43, 40), ch('Macroéconomie | 200 | 1.5', 18, null)
 				]
 			},
 			{

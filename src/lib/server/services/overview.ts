@@ -2,7 +2,8 @@ import { asc, eq, inArray } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { chapters, courses } from '$lib/server/db/schema';
 import { averagePages, chapterWeights } from '$lib/server/domain/chapter-weight';
-import { planCourse } from '$lib/server/domain/study-plan';
+import { studyPeriod } from '$lib/server/domain/semester';
+import { planSemester, type CoursePlan } from '$lib/server/domain/study-plan';
 import type { Axis, Chapter, CourseSummary, Progress, Semester } from '$lib/types';
 
 const axes: Axis[] = ['seen', 'notes', 'study'];
@@ -27,7 +28,7 @@ export function progressOf(items: Pick<Chapter, 'seenStatus' | 'notesStatus' | '
 
 type CourseRow = typeof courses.$inferSelect;
 
-function summarizeCourse(course: CourseRow, items: Chapter[], semester: Semester, today: string, fallbackPages: number | null): CourseSummary {
+function summarizeCourse(course: CourseRow, items: Chapter[], plan: CoursePlan, fallbackPages: number | null): CourseSummary {
 	return {
 		id: course.id,
 		name: course.name,
@@ -40,7 +41,7 @@ function summarizeCourse(course: CourseRow, items: Chapter[], semester: Semester
 		examGrade: course.examGrade,
 		chapterCount: items.length,
 		progress: progressOf(items, course.expectedChapterCount, fallbackPages),
-		plan: planCourse({ chapters: items, expectedChapterCount: course.expectedChapterCount, examDate: course.examDate, fallbackExamDate: semester.examStartDate, graded: course.examGrade !== null }, today)
+		plan
 	};
 }
 
@@ -58,8 +59,13 @@ export function semesterCourses(semester: Semester, today: string) {
 	const byCourse = new Map<string, Chapter[]>(courseRows.map((course) => [course.id, []]));
 	for (const chapter of chapterRows) byCourse.get(chapter.courseId)?.push(chapter);
 	const fallbackPages = averagePages(chapterRows);
-	const summaries = courseRows.map((course) => summarizeCourse(course, byCourse.get(course.id) ?? [], semester, today, fallbackPages));
-	return { courses: summaries, chapters: byCourse, fallbackPages, progress: combineProgress(summaries.map((course) => course.progress)) };
+	const { plans, pace } = planSemester(courseRows.map((course) => {
+		const items = byCourse.get(course.id) ?? [];
+		const { weights, unlisted } = chapterWeights(items, fallbackPages);
+		return { chapters: items, weights, unlistedWeight: unlisted, expectedChapterCount: course.expectedChapterCount, examDate: course.examDate, fallbackExamDate: semester.examStartDate, graded: course.examGrade !== null };
+	}), today, studyPeriod(semester, today));
+	const summaries = courseRows.map((course, index) => summarizeCourse(course, byCourse.get(course.id) ?? [], plans[index], fallbackPages));
+	return { courses: summaries, pace, chapters: byCourse, fallbackPages, progress: combineProgress(summaries.map((course) => course.progress)) };
 }
 
 /** One course within its semester, or null when it is not there. */

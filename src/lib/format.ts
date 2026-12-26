@@ -1,4 +1,4 @@
-import type { Axis, PlanStatus, ProgressState, SemesterPhase } from './types';
+import type { Axis, PaceTrend, PlanStatus, ProgressState, SemesterPhase } from './types';
 
 const DAY_MS = 86_400_000;
 const utc = (date: string) => new Date(`${date}T00:00:00.000Z`);
@@ -38,12 +38,21 @@ export const phaseLabels: Record<SemesterPhase, string> = {
 
 export const planStatusLabels: Record<PlanStatus, string> = {
 	empty: 'Aucun chapitre', done: 'Tout étudié', past: 'Examen passé', exam_today: 'Examen aujourd’hui',
-	on_track: 'Dans les temps', behind: 'À accélérer', no_pace: 'Pas encore de rythme', undated: 'Date à fixer'
+	ahead: 'En avance', on_track: 'À temps', behind: 'En retard', watch: 'À surveiller', measuring: 'Rythme en cours de mesure', no_pace: 'Pas encore de rythme', undated: 'Date à fixer'
 };
 
 export const planStatusTone: Record<PlanStatus, 'success' | 'warning' | 'neutral' | 'accent'> = {
-	empty: 'neutral', done: 'success', past: 'neutral', exam_today: 'accent', on_track: 'success', behind: 'warning', no_pace: 'neutral', undated: 'warning'
+	empty: 'neutral', done: 'success', past: 'neutral', exam_today: 'accent', ahead: 'success', on_track: 'success', behind: 'warning', watch: 'neutral', measuring: 'neutral', no_pace: 'neutral', undated: 'warning'
 };
+
+export const trendLabels: Record<PaceTrend, string> = { up: 'tu accélères', stable: 'stable', down: 'tu ralentis' };
+
+/** A weight per day in the reader's unit: pages when some are known, chapters otherwise. */
+export function formatPace(weight: number, inPages: boolean) {
+	const value = inPages ? Math.round(weight) : Math.round(weight * 10) / 10;
+	const unit = inPages ? 'page' : 'chapitre';
+	return `${formatNumber(value)} ${unit}${value >= 2 ? 's' : ''}`;
+}
 
 /** Suggests a semester name and academic year from its start date (Belgian calendar). */
 export function suggestSemester(startDate: string) {

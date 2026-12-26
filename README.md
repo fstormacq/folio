@@ -100,10 +100,13 @@ L’initialisation n’utilise aucun jeton de bootstrap, et l’application n’
 
 **Examens et plan automatique.** Chaque cours peut avoir une date et une heure d’examen et un nombre de chapitres prévu (facultatif). Sans date, Folio se replie sur le début de la session et affiche « date estimée ». Seul l’axe Étude est planifié ; un chapitre « en cours » ne compte pas comme étudié. Le calcul est le suivant :
 
-- jours restants : aujourd’hui inclus, jour de l’examen exclu ;
-- % de matière par jour = (restant / total × 100) / jours restants, avec en complément l’équivalent en chapitres par jour ;
-- rythme réel : chapitres étudiés sur les 14 derniers jours, d’où une date de fin projetée ;
-- statut : Dans les temps, À accélérer, Pas encore de rythme, etc.
+- poids d’un chapitre = pages × effort (0,5 à 2). Sans nombre de pages, Folio prend la moyenne du cours, sinon celle du quadrimestre ; sans aucune page, tous les chapitres pèsent autant. Le poids compte dans les pourcentages, les anneaux, le graphique et le plan. Il se règle dans « Pages et effort » ou au collage d’une liste (`Titre | 200 | 1,5`) ;
+- jours de révision réservés avant chaque examen, selon l’écart avec l’examen précédent : 2 jours à partir de 5 jours d’écart (ou sans examen précédent), 1 jour pour 2 à 4 jours, aucun sinon ;
+- % de matière par jour = part restante / jours de travail avant les révisions, avec l’équivalent en chapitres ;
+- rythme réel : poids étudié par jour sur les 7 derniers jours de travail, tous cours confondus, sans remonter avant la période en cours (blocus et session n’en font qu’une). Un chapitre compte une fois terminé, réparti entre ses dates de début et de fin (7 jours au maximum). Les jours d’examen et de révision ne comptent pas comme des jours perdus, et aujourd’hui ne compte qu’une fois un chapitre terminé ;
+- projection : le travail restant est placé jour par jour à ce rythme, examen le plus proche d’abord, ce qui donne une date de fin et une marge pour chaque cours ;
+- statut : En avance (marge d’au moins 2 jours et 20 % du temps restant), À temps, En retard. Hors blocus et session, ou sans date d’examen, un rythme insuffisant donne « À surveiller ». Il faut 3 jours de mesure avant un verdict ;
+- tendance : les 3 derniers jours comparés à la moyenne mesurée.
 
 Si le nombre de chapitres prévu dépasse les chapitres saisis, le plan est signalé comme incomplet.
 
@@ -126,7 +129,7 @@ Si le nombre de chapitres prévu dépasse les chapitres saisis, le plan est sign
 - Quadrimestres : création, modification, sélection, archivage/restauration et suppression, avec validation des dates, phase actuelle et progression temporelle. Les dates de pré-blocus sont facultatives; elles forment une paire comprise entre le début du quadrimestre et le début du blocus.
 - Cours : création (y compris en lot), modification, suppression, date/heure d’examen et nombre de chapitres prévu.
 - Chapitres : trois états indépendants (« vu au cours », « notes prêtes », « étudié ») avec dates, actions groupées et ajout en lot.
-- Progression : trois anneaux par cours et synthèse globale. Chaque pourcentage compte les chapitres terminés parmi les chapitres renseignés (ou le nombre prévu s’il est plus grand) pour cet axe; un état « en cours » ne compte pas comme terminé et un cours vide n’affiche pas de faux 0 %.
+- Progression : trois anneaux par cours et synthèse globale. Chaque pourcentage compte le poids (pages × effort) des chapitres terminés parmi les chapitres renseignés (ou le nombre prévu s’il est plus grand) pour cet axe; un état « en cours » ne compte pas comme terminé et un cours vide n’affiche pas de faux 0 %.
 - Plan d’étude automatique par cours, calé sur la date d’examen.
 - Migrations SQL versionnées (dont `0004_course_exams.sql`), mise à niveau des données de l’ancien compte propriétaire, SQLite sur volume et tests unitaires/intégration.
 - Aucune donnée fictive hors du bac à sable de développement (`npm run dev`).

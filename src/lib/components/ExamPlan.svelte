@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { daysBetween, formatDayMonth, formatNumber, formatTime, formatWeekday, planStatusLabels, planStatusTone, plural, relativeDays } from '$lib/format';
+	import { formatDayMonth, formatNumber, formatTime, formatWeekday, planStatusLabels, planStatusTone, plural, relativeDays } from '$lib/format';
 	import type { CoursePlan } from '$lib/types';
 
 	let { plan, examTime, onPrecise }: { plan: CoursePlan; examTime: string | null; onPrecise?: () => void } = $props();
 
-	const weekly = $derived(plan.recentPace * 7);
-	const paceText = $derived(weekly > 0 ? `${formatNumber(weekly)} chapitre${weekly >= 2 ? 's' : ''} par semaine` : null);
+	const revision = $derived(plan.revisionDays ? `${plural(plan.revisionDays, 'jour')} de révision` : null);
+	const margin = $derived(plan.marginDays === null ? null : plan.marginDays > 0 ? `${plural(plan.marginDays, 'jour')} de marge` : 'juste à temps');
 	// The estimated date is reached: it can no longer stand in for the exam date.
 	const undated = $derived(plan.examDateIsEstimated && plan.daysLeft <= 0 && plan.status !== 'past');
 </script>
@@ -37,15 +37,17 @@
 	<div class="status">
 		<span class={`pill ${planStatusTone[plan.status]}`}>{planStatusLabels[plan.status]}</span>
 		<p>
-			{#if plan.status === 'on_track' && plan.projectedFinish}Au rythme actuel ({paceText}), fini le {formatDayMonth(plan.projectedFinish)}, {plural(daysBetween(plan.projectedFinish, plan.examDate), 'jour')} avant l’examen.
-			{:else if plan.status === 'behind' && plan.projectedFinish}Au rythme actuel ({paceText}), fini le {formatDayMonth(plan.projectedFinish)} : après l’examen.
-			{:else if plan.status === 'no_pace' && plan.remaining > 0}Marque un chapitre comme étudié pour mesurer ton rythme.
+			{#if (plan.status === 'ahead' || plan.status === 'on_track') && plan.projectedFinish}À ton rythme actuel, fini le {formatDayMonth(plan.projectedFinish)}, {margin}{#if revision}, puis {revision}{/if}.
+			{:else if (plan.status === 'behind' || plan.status === 'watch') && plan.projectedFinish}À ton rythme actuel, fini vers le {formatDayMonth(plan.projectedFinish)} : trop tard pour {revision ? `garder ${revision}` : 'l’examen'}.{#if plan.status === 'watch'}{' '}{plan.examDateIsEstimated ? 'La date reste à confirmer.' : 'Le blocus ira sans doute plus vite.'}{/if}
+			{:else if plan.status === 'measuring'}Encore quelques jours de cette période et Folio pourra te situer.
+			{:else if plan.status === 'no_pace'}Termine un chapitre pour mesurer ton rythme.
 			{:else if plan.status === 'undated'}Fixe la date de l’examen pour calculer ton rythme.
 			{:else if plan.status === 'done'}Toute la matière est étudiée.{/if}
 		</p>
 	</div>
-	{#if plan.planIncomplete || plan.notesBacklog > 0}
+	{#if plan.planIncomplete || plan.notesBacklog > 0 || (plan.revisionTime && plan.remaining > 0)}
 		<ul class="notes">
+			{#if plan.revisionTime && plan.remaining > 0}<li>Tu es dans les jours prévus pour réviser ce cours.</li>{/if}
 			{#if plan.planIncomplete}<li>Calculé sur {plural(plan.total, 'chapitre')} prévus, dont certains pas encore ajoutés.</li>{/if}
 			{#if plan.notesBacklog > 0}<li class="warn">{plural(plan.notesBacklog, 'chapitre vu', 'chapitres vus')} sans notes prêtes.</li>{/if}
 		</ul>

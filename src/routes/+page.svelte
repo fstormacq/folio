@@ -6,7 +6,7 @@
 	import BulkCourses from '$lib/components/BulkCourses.svelte';
 	import SemesterForm from '$lib/components/SemesterForm.svelte';
 	import {
-		daysBetween, formatDayMonth, formatLongDate, formatNumber, formatTime, formatWeekday, phaseLabels, planStatusLabels, planStatusTone, plural, relativeDays
+		daysBetween, formatDayMonth, formatLongDate, formatNumber, formatPace, formatTime, formatWeekday, phaseLabels, planStatusLabels, planStatusTone, plural, relativeDays, trendLabels
 	} from '$lib/format';
 	import type { CourseSummary } from '$lib/types';
 
@@ -103,9 +103,17 @@
 			<section class="section" aria-labelledby="plan-title">
 				<div class="section-header">
 					<h2 id="plan-title">Plan du jour</h2>
-					{#if overview.dailyLoad > 0}<span class="meta">≈ {formatNumber(overview.dailyLoad)} chapitre{overview.dailyLoad >= 2 ? 's' : ''} à étudier aujourd’hui</span>{/if}
+					{#if overview.pace.neededPerDay > 0}<span class="meta">≈ {formatPace(overview.pace.neededPerDay, overview.inPages)} par jour pour tout finir à temps</span>{/if}
 				</div>
 				{#if activePlans.length}
+					{#if overview.pace.neededPerDay > 0}
+						<p class="footnote pace">
+							{#if overview.pace.perDay === null}Ton rythme est en cours de mesure : encore quelques jours de cette période et Folio pourra te situer.
+							{:else if overview.pace.perDay === 0}Aucun chapitre terminé ces derniers jours.
+							{:else}Ton rythme sur {overview.pace.days} jours, tous cours confondus : <strong class="numeric">{formatPace(overview.pace.perDay, overview.inPages)} par jour</strong>{#if overview.pace.trend}, {trendLabels[overview.pace.trend]}{/if}.{/if}
+							{#if overview.inPages}<span class="unit-note">Pages ajustées selon l’effort.</span>{/if}
+						</p>
+					{/if}
 					<div class="group">
 						{#each activePlans as course (course.id)}
 							<a class="plan-row" href={`/cours/${course.id}`}>
@@ -212,6 +220,9 @@
 	.calm { color: var(--text-secondary); }
 	.rings { display: grid; place-items: center; }
 
+	.pace { margin: 0 4px 10px; color: var(--text-secondary); }
+	.pace strong { color: var(--text); font-weight: 640; }
+	.unit-note { color: var(--text-tertiary); }
 	.plan-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 16px; align-items: center; gap: 14px; min-height: 68px; padding: 10px 14px 10px 18px; text-decoration: none; transition: background var(--duration-fast) ease; }
 	.plan-row:hover { background: var(--surface-secondary); }
 	.plan-copy { display: grid; gap: 2px; min-width: 0; }

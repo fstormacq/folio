@@ -64,6 +64,18 @@ export function getSemesterPhase(semester: SemesterDates, today: string): Semest
 	return 'finished';
 }
 
+/**
+ * The period whose study pace is comparable with today's: blocus and exam session count as one.
+ * `intensive` is true there, when a slow pace means a real delay.
+ */
+export function studyPeriod(semester: SemesterDates, today: string): { start: string; intensive: boolean } {
+	const phase = getSemesterPhase(semester, today);
+	if (phase === 'break' || phase === 'exams') return { start: semester.breakDate, intensive: true };
+	if (phase === 'pre_blocus') return { start: semester.preBlocusStartDate!, intensive: false };
+	const afterPreBlocus = semester.preBlocusEndDate && today > semester.preBlocusEndDate ? nextCivilDay(semester.preBlocusEndDate) : null;
+	return { start: afterPreBlocus ?? semester.startDate, intensive: false };
+}
+
 export function todayInTimeZone(timeZone = process.env.APP_TIMEZONE || 'Europe/Brussels', now = new Date()): string {
 	const parts = new Intl.DateTimeFormat('en-CA', {
 		timeZone,

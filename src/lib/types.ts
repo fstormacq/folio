@@ -3,7 +3,8 @@
 export type Axis = 'seen' | 'notes' | 'study';
 export type ProgressState = 'not_started' | 'in_progress' | 'done';
 export type SemesterPhase = 'upcoming' | 'courses' | 'pre_blocus' | 'break' | 'exams' | 'finished';
-export type PlanStatus = 'empty' | 'done' | 'past' | 'exam_today' | 'on_track' | 'behind' | 'no_pace' | 'undated';
+export type PlanStatus = 'empty' | 'done' | 'past' | 'exam_today' | 'ahead' | 'on_track' | 'behind' | 'watch' | 'measuring' | 'no_pace' | 'undated';
+export type PaceTrend = 'up' | 'stable' | 'down';
 
 /** Counts are chapters; `percent` follows their weight (pages × effort). */
 export type AxisProgress = { done: number; inProgress: number; total: number; doneWeight: number; totalWeight: number; percent: number | null };
@@ -29,15 +30,23 @@ export type CoursePlan = {
 	total: number;
 	studied: number;
 	remaining: number;
+	remainingWeight: number;
 	planIncomplete: boolean;
+	revisionDays: number;
+	studyDeadline: string;
+	revisionTime: boolean;
 	percentPerDay: number | null;
 	chaptersPerDay: number | null;
-	recentPace: number;
+	recentlyStudied: number;
 	projectedFinish: string | null;
+	marginDays: number | null;
 	status: PlanStatus;
 	notesBacklog: number;
 	studyBacklog: number;
 };
+
+/** Pace over the whole semester, in weight per working day (see domain/study-plan.ts). */
+export type StudyPace = { perDay: number | null; days: number; trend: PaceTrend | null; neededPerDay: number };
 
 export type CourseSummary = {
 	id: string;

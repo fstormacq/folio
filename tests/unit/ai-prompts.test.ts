@@ -137,7 +137,7 @@ describe('prompts IA : faits de cours', () => {
 	it('signale l’absence d’étude récente au lieu d’un bon rythme', () => {
 		const chapters = [ch('done', '2026-11-01'), ch('not_started'), ch('not_started')];
 		const facts = courseFacts(summary(chapters), TODAY);
-		expect(facts.constats).toContain('Aucun chapitre étudié ces 14 derniers jours.');
+		expect(facts.constats).toContain('Aucun chapitre de ce cours étudié ces 7 derniers jours.');
 		expect(facts.conseil).toMatch(/^Aujourd’hui, étudie un chapitre/);
 	});
 
@@ -178,7 +178,7 @@ describe('prompts IA : cours sans date d’examen, session commencée', () => {
 	it.each(starts)('donne les chapitres étudiés récemment sans parler d’échéance (%s)', (start) => {
 		const facts = courseFacts(undated([ch('done'), ch('not_started')], start), TODAY);
 		expect(facts.constats[0]).toBe('La date de l’examen n’est pas encore fixée.');
-		expect(facts.constats).toContain('1 chapitre étudié ces 14 derniers jours.');
+		expect(facts.constats).toContain('1 chapitre étudié ces 7 derniers jours.');
 		expect(facts.constats.join(' ')).not.toMatch(claims);
 		expect(facts.conseil).toBe('Garde ce rythme et fixe la date de ton examen pour planifier la suite.');
 	});
