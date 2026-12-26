@@ -3,10 +3,12 @@ import type { Actions, PageServerLoad } from './$types';
 import { requireAdmin } from '$lib/server/auth/admin';
 import { cancelPull, chatJson, deleteModel, forgetPull, listModels, loadedModels, ollamaUrl, pullStatus, sameModel, startPull, unloadModel } from '$lib/server/ai/ollama';
 import { courseFacts, courseOutput, coursePrompt, sessionFacts, sessionOutput, sessionPrompt } from '$lib/server/ai/prompts';
+import { dayFacts, dayOutput, dayPrompt, taskLabel } from '$lib/server/ai/day-prompt';
+import { dayOptions, fitSelection } from '$lib/server/domain/daily-plan';
 import { examSession } from '$lib/server/domain/exam-session';
-import { planCourse } from '$lib/server/domain/study-plan';
+import { planCourse, planSemester } from '$lib/server/domain/study-plan';
 import { todayInTimeZone } from '$lib/server/domain/semester';
-import { defaultModel, getAiSettings, saveAiSettings } from '$lib/server/services/ai-settings';
+import { aiFeatures, defaultModel, getAiSettings, saveAiSettings, type AiFeature } from '$lib/server/services/ai-settings';
 import { clearInsights, insightCount } from '$lib/server/services/insights';
 import { aiModelInput, aiPullInput, aiSettingsInput, aiTestInput, formObject, issueMessage } from '$lib/server/validation';
 import type { CourseSummary } from '$lib/types';
@@ -30,8 +32,31 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 const addDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
+function sampleDay(today: string, keepAlive: string) {
+	const specs = [
+		{ name: 'Analyse I', exam: 9, chapters: [['Suites', 2], ['Dérivées', 4], ['Intégrales', null], ['Séries', null]] },
+		{ name: 'Chimie générale', exam: 13, chapters: [['Atomes', 1], ['Thermochimie', null], ['Équilibres', null]] },
+		{ name: 'Histoire des sciences', exam: 18, chapters: [['Antiquité', null], ['Renaissance', null]] }
+	] as const;
+	const lists = specs.map((course) => course.chapters.map(([title, doneAgo], position) => ({
+		id: `${course.name}-${position}`, title, position, pages: 40, effort: 1, seenStatus: 'done', notesStatus: position === 2 ? 'not_started' : 'done',
+		studyStatus: doneAgo === null ? 'not_started' : 'done', studyCompletedOn: doneAgo === null ? null : addDays(today, -doneAgo)
+	})));
+	const { plans, pace } = planSemester(specs.map((course, index) => ({
+		chapters: lists[index], weights: lists[index].map(() => 40), expectedChapterCount: null, examDate: addDays(today, course.exam), fallbackExamDate: addDays(today, 8)
+	})), today, { start: addDays(today, -6), intensive: true });
+	const options = dayOptions(specs.map((course, index) => ({
+		id: course.name, name: course.name, plan: plans[index], chapters: lists[index], weights: Object.fromEntries(lists[index].map((chapter) => [chapter.id, 40]))
+	})), pace);
+	return async (model: string) => {
+		const output = await chatJson({ model, keepAlive, ...dayPrompt(dayFacts(options, pace)), schema: dayOutput(options) });
+		return output && fitSelection(output.tasks, options).map((item, index) => `${index + 1}. ${taskLabel(item.kind, item.courseName, item.chapter?.title ?? null)}${item.kind === 'revise' ? '' : ` (${item.courseName})`}`).join(' ; ');
+	};
+}
+
 /** Fictional data, so that a test never sends anyone's real courses. */
-function sample(feature: 'sessionMessages' | 'courseAnalysis', today: string, keepAlive: string) {
+function sample(feature: AiFeature, today: string, keepAlive: string) {
+	if (feature === 'dailyPlan') return sampleDay(today, keepAlive);
 	if (feature === 'sessionMessages') {
 		const session = examSession([
 			{ id: 'a', name: 'Analyse I', credits: 5, examDate: addDays(today, -3), examTime: null, examGrade: 14, studyPercent: 100, chaptersRemaining: 0 },
@@ -52,7 +77,7 @@ function sample(feature: 'sessionMessages' | 'courseAnalysis', today: string, ke
 	}));
 	const titles = ['Atomes et liaisons', 'Stœchiométrie', 'Gaz parfaits', 'Thermochimie', 'Cinétique', 'Équilibres', 'Acides et bases', 'Oxydoréduction', 'Électrochimie', 'Solutions', 'Chimie organique', 'Révision générale']
 		.map((title, index) => ({ title, position: index, studyStatus: chapters[index].studyStatus as 'done' | 'not_started' }));
-	const progress = (done: number) => ({ done, inProgress: 0, total: 12, percent: Math.round((done / 12) * 100) });
+	const progress = (done: number) => ({ done, inProgress: 0, total: 12, doneWeight: done, totalWeight: 12, percent: Math.round((done / 12) * 100) });
 	const course: CourseSummary = {
 		id: 'sample', name: 'Chimie générale', universityCode: null, description: null, credits: 6, examDate, examTime: null,
 		expectedChapterCount: null, examGrade: null, chapterCount: 12,
@@ -84,17 +109,17 @@ export const actions: Actions = {
 		if (!parsed.success) return fail(400, { error: issueMessage(parsed.error) });
 		const current = getAiSettings();
 		const installed = await listModels();
-		const chosen = [parsed.data.sessionMessagesModel, parsed.data.courseAnalysisModel];
 		// A model must be installed, unless it is unchanged (Ollama may be briefly unreachable).
 		const known = (model: string | null, previous: string | null) => model === null || model === previous || installed?.some((item) => item.name === model);
-		if (!known(chosen[0], current.sessionMessages.model) || !known(chosen[1], current.courseAnalysis.model)) {
+		if (aiFeatures.some((feature) => !known(parsed.data[`${feature}Model`], current[feature].model))) {
 			return fail(400, { error: 'Ce modèle n’est pas installé. Télécharge-le d’abord.' });
 		}
 		saveAiSettings({
 			enabled: parsed.data.enabled,
 			keepAlive: parsed.data.keepAlive,
 			sessionMessages: { enabled: parsed.data.sessionMessagesEnabled, model: parsed.data.sessionMessagesModel },
-			courseAnalysis: { enabled: parsed.data.courseAnalysisEnabled, model: parsed.data.courseAnalysisModel }
+			courseAnalysis: { enabled: parsed.data.courseAnalysisEnabled, model: parsed.data.courseAnalysisModel },
+			dailyPlan: { enabled: parsed.data.dailyPlanEnabled, model: parsed.data.dailyPlanModel }
 		});
 		return { ok: true, message: 'Réglages enregistrés' };
 	},
@@ -148,7 +173,7 @@ export const actions: Actions = {
 		const settings = getAiSettings();
 		const release = (feature: typeof settings.sessionMessages) =>
 			feature.model && sameModel(feature.model, model.name) ? { ...feature, model: null } : feature;
-		saveAiSettings({ ...settings, sessionMessages: release(settings.sessionMessages), courseAnalysis: release(settings.courseAnalysis) });
+		saveAiSettings({ ...settings, sessionMessages: release(settings.sessionMessages), courseAnalysis: release(settings.courseAnalysis), dailyPlan: release(settings.dailyPlan) });
 		return { ok: true, message: `${model.name} supprimé` };
 	},
 

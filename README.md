@@ -16,6 +16,17 @@ Le port est publié sur `127.0.0.1` pour un proxy installé sur la machine hôte
 
 La base se trouve dans le volume Docker local `app-data`. `docker compose down` conserve les données ; `docker compose down -v` supprime aussi le volume et toutes les données. Avant d’appliquer une migration, l’application copie la base dans `/data/backups` et garde les 5 dernières copies. Elles sont dans le même volume : elles ne protègent ni d’un `down -v`, ni d’une panne de disque.
 
+## Développement
+
+```sh
+npm install
+npm run dev
+```
+
+`npm run dev` ouvre un **bac à sable** : une base séparée (`data/sandbox.sqlite`) remplie de données fictives et connectée sans mot de passe. Elle contient trois quadrimestres (en blocus, en période de cours, terminé), avec des dates calculées à partir du jour de création. `npm run dev:reset` la recrée. L’IA y est activée et utilise l’Ollama de la machine (`http://localhost:11434`) s’il tourne. La connexion automatique n’existe pas dans une version de production.
+
+`npm run dev:data` démarre sur la base habituelle (`data/app.sqlite` ou `DATABASE_PATH`), avec la connexion normale.
+
 ## Mise à jour sur TrueNAS
 
 Une seule commande met Folio à jour :
@@ -50,6 +61,8 @@ Folio peut générer des messages d’encouragement pour les examens et analyser
 
 La fonction est désactivée tant que `OLLAMA_URL` n’est pas défini (`compose.yaml` le fixe à `http://ollama:11434` par défaut ; `AI_MODEL` donne le modèle par défaut). Même configurée, elle reste éteinte tant qu’un administrateur ne l’a pas activée dans la page **Réglages IA** (`/admin/ia`), où il choisit un modèle pour les messages d’examen et un autre pour l’analyse des cours. Cette page permet aussi de télécharger un modèle (et d’annuler le téléchargement), de gérer les modèles installés (taille, détails, mise à jour, suppression, espace total occupé), de comparer deux modèles sur le même échantillon fictif, de les tester et de vider le cache IA. Supprimer un modèle utilisé renvoie la fonction concernée au modèle par défaut.
 
+La fonction **Suggestion du jour** laisse l’IA choisir et ordonner les tâches de « Que faire aujourd’hui ». Folio garde la main : il impose les révisions, retire ce qui dépasse la journée et écrit les raisons. Elle est désactivée par défaut, car sur 10 journées fictives (3 essais chacune), les petits modèles ne font pas mieux que les règles : `qwen3.5:2b-q4_K_M` donne la même liste 24 fois sur 30, et `ministral-3:3b` ne commence par l’examen le plus proche que 15 fois sur 30. Pour refaire la mesure : `AI_EVAL=<modèle> OLLAMA_URL=http://localhost:11434 npx vitest run tests/eval/daily-plan.test.ts`.
+
 Modèles suggérés, tous sous 4 Go : `qwen3.5:2b-q4_K_M` (par défaut, 1,9 Go, rapide), `qwen3.5:4b-q4_K_M` (3,3 Go, plus soigné, plus lent sur processeur), `ministral-3:3b` (3 Go, de Mistral, solide en français) et `qwen3:4b-instruct` (2,5 Go). Garde le suffixe de quantification : `qwen3.5:2b` seul pointe vers la version q8_0 (2,7 Go). Compte environ 1 à 2 Go de RAM de plus que la taille du modèle ; le processeur suffit et les résultats sont mis en cache. La page **Réglages IA** permet de comparer deux modèles sur le même texte avant de choisir. Pendant un téléchargement, Folio lit la taille totale du modèle sur le registre public d’Ollama (seul son nom est envoyé), pour afficher une seule barre pour tous ses fichiers. Si Ollama est injoignable, l’application revient à ses messages à base de règles.
 
 **TrueNAS.** L’application personnalisée TrueNAS utilise son propre YAML Compose : le service `ollama`, son volume et les deux variables d’environnement doivent être ajoutés à la main dans la configuration de l’application.
@@ -83,16 +96,21 @@ L’initialisation n’utilise aucun jeton de bootstrap, et l’application n’
 
 ## Utilisation
 
-**Navigation.** La page **Aujourd’hui** est l’accueil : compte à rebours du prochain examen, anneaux Vu / Notes / Étudié, plan du jour trié par urgence, section « À rattraper », frise du quadrimestre et cartes de cours. Chaque cours a sa propre page. La page **Quadrimestres** permet d’afficher, modifier, archiver/restaurer et supprimer un quadrimestre (suppression avec confirmation, elle emporte ses cours et chapitres). Un menu de quadrimestre est disponible dans l’en-tête, et une barre d’onglets apparaît sur mobile.
+**Navigation.** La page **Aujourd’hui** est l’accueil : compte à rebours du prochain examen, anneaux Vu / Notes / Étudié, suggestion du jour, rythme par cours trié par urgence, section « À rattraper », frise du quadrimestre et cartes de cours. Chaque cours a sa propre page. La page **Quadrimestres** permet d’afficher, modifier, archiver/restaurer et supprimer un quadrimestre (suppression avec confirmation, elle emporte ses cours et chapitres). Un menu de quadrimestre est disponible dans l’en-tête, et une barre d’onglets apparaît sur mobile.
+
+**Que faire aujourd’hui.** Pendant le pré-blocus, le blocus et la session, l’accueil propose jusqu’à 4 tâches ordonnées, chacune avec sa raison : révisions des jours réservés, chapitres de l’examen le plus proche jusqu’à remplir la journée, puis notes manquantes. La liste reste la même toute la journée et se coche avec ta progression ; « Recalculer » en propose une nouvelle à partir de ce qui reste.
 
 **Chapitres.** Un tap sur une pastille fait avancer l’axe (à faire, en cours, terminé) et enregistre immédiatement, avec les dates renseignées automatiquement. Quand un axe terminé est remis à zéro, un bouton « Annuler » est proposé. Une feuille de détail enregistre les trois axes en une seule validation, et « Tout terminé » clôt les trois axes d’un chapitre. Le mode Sélection permet de marquer plusieurs chapitres comme vus, notes prêtes, étudiés ou tout terminé, de les monter/descendre ou de les supprimer. L’ajout rapide crée un chapitre ; le collage d’une liste en crée un par ligne (100 au maximum).
 
 **Examens et plan automatique.** Chaque cours peut avoir une date et une heure d’examen et un nombre de chapitres prévu (facultatif). Sans date, Folio se replie sur le début de la session et affiche « date estimée ». Seul l’axe Étude est planifié ; un chapitre « en cours » ne compte pas comme étudié. Le calcul est le suivant :
 
-- jours restants : aujourd’hui inclus, jour de l’examen exclu ;
-- % de matière par jour = (restant / total × 100) / jours restants, avec en complément l’équivalent en chapitres par jour ;
-- rythme réel : chapitres étudiés sur les 14 derniers jours, d’où une date de fin projetée ;
-- statut : Dans les temps, À accélérer, Pas encore de rythme, etc.
+- poids d’un chapitre = pages × effort (0,5 à 2). Sans nombre de pages, Folio prend la moyenne du cours, sinon celle du quadrimestre ; sans aucune page, tous les chapitres pèsent autant. Le poids compte dans les pourcentages, les anneaux, le graphique et le plan. Il se règle dans « Pages et effort » ou au collage d’une liste (`Titre | 200 | 1,5`) ;
+- jours de révision réservés avant chaque examen, selon l’écart avec l’examen précédent : 2 jours à partir de 5 jours d’écart (ou sans examen précédent), 1 jour pour 2 à 4 jours, aucun sinon ;
+- % de matière par jour = part restante / jours de travail avant les révisions, avec l’équivalent en chapitres ;
+- rythme réel : poids étudié par jour sur les 7 derniers jours de travail, tous cours confondus, sans remonter avant la période en cours (blocus et session n’en font qu’une). Un chapitre compte une fois terminé, réparti entre ses dates de début et de fin (7 jours au maximum). Les jours d’examen et de révision ne comptent pas comme des jours perdus, et aujourd’hui ne compte qu’une fois un chapitre terminé ;
+- projection : le travail restant est placé jour par jour à ce rythme, examen le plus proche d’abord, ce qui donne une date de fin et une marge pour chaque cours ;
+- statut : En avance (marge d’au moins 2 jours et 20 % du temps restant), À temps, En retard. Hors blocus et session, ou sans date d’examen, un rythme insuffisant donne « À surveiller ». Il faut 3 jours de mesure avant un verdict ;
+- tendance : les 3 derniers jours comparés à la moyenne mesurée.
 
 Si le nombre de chapitres prévu dépasse les chapitres saisis, le plan est signalé comme incomplet.
 
@@ -115,10 +133,10 @@ Si le nombre de chapitres prévu dépasse les chapitres saisis, le plan est sign
 - Quadrimestres : création, modification, sélection, archivage/restauration et suppression, avec validation des dates, phase actuelle et progression temporelle. Les dates de pré-blocus sont facultatives; elles forment une paire comprise entre le début du quadrimestre et le début du blocus.
 - Cours : création (y compris en lot), modification, suppression, date/heure d’examen et nombre de chapitres prévu.
 - Chapitres : trois états indépendants (« vu au cours », « notes prêtes », « étudié ») avec dates, actions groupées et ajout en lot.
-- Progression : trois anneaux par cours et synthèse globale. Chaque pourcentage compte les chapitres terminés parmi les chapitres renseignés (ou le nombre prévu s’il est plus grand) pour cet axe; un état « en cours » ne compte pas comme terminé et un cours vide n’affiche pas de faux 0 %.
+- Progression : trois anneaux par cours et synthèse globale. Chaque pourcentage compte le poids (pages × effort) des chapitres terminés parmi les chapitres renseignés (ou le nombre prévu s’il est plus grand) pour cet axe; un état « en cours » ne compte pas comme terminé et un cours vide n’affiche pas de faux 0 %.
 - Plan d’étude automatique par cours, calé sur la date d’examen.
 - Migrations SQL versionnées (dont `0004_course_exams.sql`), mise à niveau des données de l’ancien compte propriétaire, SQLite sur volume et tests unitaires/intégration.
-- Aucun jeu de démonstration ni donnée fictive injectée.
+- Aucune donnée fictive hors du bac à sable de développement (`npm run dev`).
 
 Pas encore livré : projets et tâches, calendriers, export/import, réordonnancement par glisser-déposer (seulement monter/descendre). Les exclusions restent en vigueur : pas d’IA dans le cloud (seulement l’IA locale facultative), pas de stockage de supports ou d’éditeur documentaire riche.
 

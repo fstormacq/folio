@@ -41,7 +41,7 @@ function makeCourse(studied = 2): CourseSummary {
 		seenStatus: 'done', notesStatus: 'done', studyStatus: index < studied ? 'done' : 'not_started', studyCompletedOn: index < studied ? '2027-01-05' : null
 	})) as Parameters<typeof planCourse>[0]['chapters'];
 	const plan = planCourse({ chapters, expectedChapterCount: null, examDate: '2027-01-20', fallbackExamDate: '2027-01-20' }, TODAY);
-	const progress = (done: number) => ({ done, inProgress: 0, total: 4, percent: done * 25 });
+	const progress = (done: number) => ({ done, inProgress: 0, total: 4, doneWeight: done, totalWeight: 4, percent: done * 25 });
 	return {
 		id: 'course-1', name: 'Chimie', universityCode: null, description: null, credits: 5, examDate: '2027-01-20', examTime: null,
 		expectedChapterCount: null, examGrade: null, chapterCount: 4,

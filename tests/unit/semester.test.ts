@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysUntilExams, getSemesterPhase, nextPhaseDate, semesterTimeProgress, todayInTimeZone } from '../../src/lib/server/domain/semester';
+import { daysUntilExams, getSemesterPhase, nextPhaseDate, semesterTimeProgress, todayInTimeZone, studyPeriod } from '../../src/lib/server/domain/semester';
 
 const dates = {
 	startDate: '2026-09-14',
@@ -48,5 +48,16 @@ describe('phase d’un quadrimestre', () => {
 	it('calcule aujourd’hui dans le fuseau configuré, y compris autour du changement de date', () => {
 		expect(todayInTimeZone('Europe/Brussels', new Date('2026-10-24T22:30:00.000Z'))).toBe('2026-10-25');
 		expect(todayInTimeZone('Europe/Brussels', new Date('2026-03-29T00:30:00.000Z'))).toBe('2026-03-29');
+	});
+});
+
+describe('période d’étude comparable', () => {
+	const dates = { startDate: '2026-09-14', preBlocusStartDate: '2026-11-02', preBlocusEndDate: '2026-11-08', breakDate: '2026-12-21', examStartDate: '2027-01-04', endDate: '2027-01-29' };
+	it('réunit blocus et session, et repart de zéro à chaque changement de phase', () => {
+		expect(studyPeriod(dates, '2026-10-01')).toEqual({ start: '2026-09-14', intensive: false });
+		expect(studyPeriod(dates, '2026-11-05')).toEqual({ start: '2026-11-02', intensive: false });
+		expect(studyPeriod(dates, '2026-11-20')).toEqual({ start: '2026-11-09', intensive: false });
+		expect(studyPeriod(dates, '2026-12-26')).toEqual({ start: '2026-12-21', intensive: true });
+		expect(studyPeriod(dates, '2027-01-10')).toEqual({ start: '2026-12-21', intensive: true });
 	});
 });

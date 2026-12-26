@@ -81,6 +81,8 @@ export const chapters = sqliteTable(
 		title: text('title').notNull(),
 		description: text('description'),
 		position: integer('position').notNull().default(0),
+		pages: integer('pages'),
+		effort: real('effort').notNull().default(1),
 		seenStatus: text('seen_status', { enum: ['not_started', 'in_progress', 'done'] })
 			.notNull()
 			.default('not_started'),
@@ -102,6 +104,8 @@ export const chapters = sqliteTable(
 	(table) => [
 		index('chapters_course_position_idx').on(table.courseId, table.position),
 		check('chapter_title_nonempty', sql`length(trim(${table.title})) > 0`),
+		check('chapter_pages_valid', sql`${table.pages} is null or (${table.pages} >= 1 and ${table.pages} <= 5000)`),
+		check('chapter_effort_valid', sql`${table.effort} > 0 and ${table.effort} <= 4`),
 		check('chapter_position_nonnegative', sql`${table.position} >= 0`),
 		stateCheck('seen_status'),
 		stateCheck('notes_status'),
@@ -153,7 +157,7 @@ export const appSettings = sqliteTable('app_settings', {
 
 export const aiInsights = sqliteTable('ai_insights', {
 	userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-	kind: text('kind', { enum: ['session', 'course'] }).notNull(),
+	kind: text('kind', { enum: ['session', 'course', 'day'] }).notNull(),
 	subjectId: text('subject_id').notNull(),
 	inputHash: text('input_hash').notNull(),
 	model: text('model').notNull(),
@@ -161,7 +165,7 @@ export const aiInsights = sqliteTable('ai_insights', {
 	createdAt: text('created_at').notNull()
 }, (table) => [
 	primaryKey({ columns: [table.userId, table.kind, table.subjectId] }),
-	check('ai_insight_kind_valid', sql`${table.kind} in ('session', 'course')`)
+	check('ai_insight_kind_valid', sql`${table.kind} in ('session', 'course', 'day')`)
 ]);
 
 export const schema = { users, semesters, courses, chapters, sessions, loginAttempts, appSettings, aiInsights };

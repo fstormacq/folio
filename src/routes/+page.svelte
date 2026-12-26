@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DayPlan from '$lib/components/DayPlan.svelte';
 	import ProgressRings from '$lib/components/ProgressRings.svelte';
 	import Timeline from '$lib/components/Timeline.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
@@ -6,9 +7,10 @@
 	import BulkCourses from '$lib/components/BulkCourses.svelte';
 	import SemesterForm from '$lib/components/SemesterForm.svelte';
 	import {
-		daysBetween, formatDayMonth, formatLongDate, formatNumber, formatTime, formatWeekday, phaseLabels, planStatusLabels, planStatusTone, plural, relativeDays
+		daysBetween, formatDayMonth, formatLongDate, formatNumber, formatPace, formatTime, formatWeekday, phaseLabels, planStatusLabels, planStatusTone, plural, relativeDays, trendLabels
 	} from '$lib/format';
-	import type { CourseSummary } from '$lib/types';
+	import { insightText } from '$lib/client/insight.svelte';
+	import type { CourseSummary, DayPlan as DayPlanData } from '$lib/types';
 
 	let { data } = $props();
 
@@ -24,6 +26,9 @@
 			.sort((a, b) => a.plan.examDate.localeCompare(b.plan.examDate) || (a.examTime ?? '').localeCompare(b.examTime ?? ''))[0] ?? null
 	);
 	const exams = $derived(courses.filter((course) => course.plan.status !== 'empty').map((course) => ({ date: course.plan.examDate, label: course.name, estimated: course.plan.examDateIsEstimated })));
+
+	const aiDay = insightText<DayPlanData>(() => data.day?.ai, () => '/suggestion');
+	const dayPlan = $derived(aiDay.value ?? data.day?.plan ?? null);
 
 	let addOpen = $state(false);
 	let addMany = $state(false);
@@ -78,6 +83,8 @@
 				<BulkCourses semesterId={semester.id} submitLabel="Créer" />
 			</section>
 		{:else}
+			{#if dayPlan}<div class="day"><DayPlan plan={dayPlan} choosing={aiDay.pending} /></div>{/if}
+
 			<section class="hero">
 				<article class="card card-pad countdown">
 					{#if nextExam}
@@ -102,10 +109,18 @@
 
 			<section class="section" aria-labelledby="plan-title">
 				<div class="section-header">
-					<h2 id="plan-title">Plan du jour</h2>
-					{#if overview.dailyLoad > 0}<span class="meta">≈ {formatNumber(overview.dailyLoad)} chapitre{overview.dailyLoad >= 2 ? 's' : ''} à étudier aujourd’hui</span>{/if}
+					<h2 id="plan-title">Rythme par cours</h2>
+					{#if overview.pace.neededPerDay > 0}<span class="meta">≈ {formatPace(overview.pace.neededPerDay, overview.inPages)} par jour pour tout finir à temps</span>{/if}
 				</div>
 				{#if activePlans.length}
+					{#if overview.pace.neededPerDay > 0}
+						<p class="footnote pace">
+							{#if overview.pace.perDay === null}Ton rythme est en cours de mesure : encore quelques jours de cette période et Folio pourra te situer.
+							{:else if overview.pace.perDay === 0}Aucun chapitre terminé ces derniers jours.
+							{:else}Ton rythme sur {overview.pace.days} jours, tous cours confondus : <strong class="numeric">{formatPace(overview.pace.perDay, overview.inPages)} par jour</strong>{#if overview.pace.trend}, {trendLabels[overview.pace.trend]}{/if}.{/if}
+							{#if overview.inPages}<span class="unit-note">Pages ajustées selon l’effort.</span>{/if}
+						</p>
+					{/if}
 					<div class="group">
 						{#each activePlans as course (course.id)}
 							<a class="plan-row" href={`/cours/${course.id}`}>
@@ -199,6 +214,8 @@
 	.onboarding .lead { margin: 6px 0 20px; }
 	.step { color: var(--accent); font-size: var(--text-footnote); font-weight: 600; }
 
+	.day { margin-bottom: 24px; }
+	.day :global(.section) { margin-top: 0; }
 	.hero { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 	.countdown { display: grid; align-content: space-between; gap: 12px; }
 	.count { display: flex; align-items: baseline; gap: 10px; }
@@ -212,6 +229,9 @@
 	.calm { color: var(--text-secondary); }
 	.rings { display: grid; place-items: center; }
 
+	.pace { margin: 0 4px 10px; color: var(--text-secondary); }
+	.pace strong { color: var(--text); font-weight: 640; }
+	.unit-note { color: var(--text-tertiary); }
 	.plan-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 16px; align-items: center; gap: 14px; min-height: 68px; padding: 10px 14px 10px 18px; text-decoration: none; transition: background var(--duration-fast) ease; }
 	.plan-row:hover { background: var(--surface-secondary); }
 	.plan-copy { display: grid; gap: 2px; min-width: 0; }

@@ -3,6 +3,7 @@
 	import ProgressRings from '$lib/components/ProgressRings.svelte';
 	import ChapterRow from '$lib/components/ChapterRow.svelte';
 	import ChapterSheet from '$lib/components/ChapterSheet.svelte';
+	import ChapterWeights, { weightCaption } from '$lib/components/ChapterWeights.svelte';
 	import ExamPlan from '$lib/components/ExamPlan.svelte';
 	import AiWriting from '$lib/components/AiWriting.svelte';
 	import AiText from '$lib/components/AiText.svelte';
@@ -12,6 +13,7 @@
 	import ConfirmButton from '$lib/components/ConfirmButton.svelte';
 	import { submit } from '$lib/client/forms';
 	import { plural, splitPreview } from '$lib/format';
+	import { parseChapterLine } from '$lib/chapter-weight';
 	import { insightText } from '$lib/client/insight.svelte';
 	import { coursePhrases } from '$lib/client/writing-phrases';
 	import type { CourseInsight } from '$lib/types';
@@ -28,6 +30,7 @@
 	$effect(() => { if (openChapterId && !openChapter) chapterSheetOpen = false; });
 
 	let editOpen = $state(false);
+	let weightsOpen = $state(false);
 	let selecting = $state(false);
 	let selected = $state<string[]>([]);
 	const selectedIds = $derived(selected.filter((id) => chapters.some((chapter) => chapter.id === id)));
@@ -60,7 +63,7 @@
 		pasteOpen = true;
 	}
 
-	const completions = $derived(chapters.map((chapter) => chapter.studyCompletedOn).filter((date): date is string => Boolean(date)));
+	const completions = $derived(chapters.flatMap((chapter) => chapter.studyCompletedOn ? [{ date: chapter.studyCompletedOn, weight: data.weights[chapter.id] ?? 1 }] : []));
 </script>
 
 <svelte:head><title>{course.name} · Folio</title></svelte:head>
@@ -124,7 +127,7 @@
 		<section class="section">
 			<div class="section-header"><h2>Étude</h2><span class="meta">Réel et rythme à tenir</span></div>
 			<div class="card card-pad">
-				<StudyChart {completions} total={course.plan.total} start={data.courseSemester.startDate} examDate={course.plan.examDate} today={data.today} />
+				<StudyChart {completions} total={course.progress.study.totalWeight} start={data.courseSemester.startDate} examDate={course.plan.examDate} today={data.today} />
 			</div>
 		</section>
 	{/if}
@@ -135,6 +138,7 @@
 			<div class="header-actions">
 				<span class="meta">{plural(chapters.length, 'chapitre')}{#if course.expectedChapterCount && course.expectedChapterCount > chapters.length} sur {course.expectedChapterCount} prévus{/if}</span>
 				{#if chapters.length > 0}
+					{#if !selecting}<button class="link" type="button" onclick={() => (weightsOpen = true)}>Pages et effort</button>{/if}
 					<button class="link" type="button" onclick={() => (selecting ? stopSelecting() : (selecting = true))}>{selecting ? 'Terminé' : 'Sélectionner'}</button>
 				{/if}
 			</div>
@@ -198,9 +202,18 @@
 	</Sheet>
 {/if}
 
-<Sheet bind:open={pasteOpen} title={`Ajouter ${plural(pasted.length, 'chapitre')} ?`} subtitle="Un chapitre par ligne collée.">
+{#if weightsOpen}
+	<Sheet bind:open={weightsOpen} title="Pages et effort">
+		<ChapterWeights {chapters} onDone={() => (weightsOpen = false)} />
+	</Sheet>
+{/if}
+
+<Sheet bind:open={pasteOpen} title={`Ajouter ${plural(pasted.length, 'chapitre')} ?`} subtitle="Un chapitre par ligne. Ajoute « | 200 » pour les pages, « | 200 | 1,5 » avec l’effort.">
 	<ol class="paste-preview">
-		{#each pasted as line, index (index)}<li>{line}</li>{/each}
+		{#each pasted as line, index (index)}
+			{@const parsed = parseChapterLine(line)}
+			<li>{parsed.title}{#if parsed.pages !== null} <span class="caption numeric">{weightCaption(parsed)}</span>{/if}</li>
+		{/each}
 	</ol>
 	<form method="POST" action="?/createChapters" use:enhance={submit({ onSuccess: () => { pasteOpen = false; pasted = []; newTitle = ''; } })} class="form-actions">
 		<input type="hidden" name="courseId" value={course.id} />
@@ -224,7 +237,7 @@
 	.overview { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 12px; }
 	.rings-card { display: grid; place-items: center; }
 	.empty-plan { margin: 4px 0 10px; color: var(--text-secondary); }
-	.header-actions { display: flex; align-items: center; gap: 8px; }
+	.header-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 12px; }
 	.tip { margin: 8px 4px 0; }
 	.empty { display: grid; gap: 4px; text-align: center; }
 	.quick-add { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 4px 5px 4px 14px; border: 1px solid var(--material-border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-s); }

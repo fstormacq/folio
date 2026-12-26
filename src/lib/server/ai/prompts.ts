@@ -12,13 +12,13 @@ import { PASS_GRADE, type ExamSession, type SessionExam } from '$lib/server/doma
 import type { Chapter, CourseSummary } from '$lib/types';
 
 /** Bump when prompts or schemas change: every cached text is then regenerated. */
-export const PROMPT_VERSION = 7;
+export const PROMPT_VERSION = 8;
 
 const numberFormat = new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 1 });
 const dateFormat = new Intl.DateTimeFormat('fr-BE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
-const num = (value: number) => numberFormat.format(value);
+export const num = (value: number) => numberFormat.format(value);
 const day = (iso: string) => dateFormat.format(new Date(`${iso}T00:00:00Z`));
-const plural = (count: number, one: string, many = `${one}s`) => `${num(count)} ${count === 1 ? one : many}`;
+export const plural = (count: number, one: string, many = `${one}s`) => `${num(count)} ${count === 1 ? one : many}`;
 const grade = (value: number) => `${num(value)}/20`;
 const agree = (count: number, word: string) => (count > 1 ? `${word}s` : word);
 
@@ -28,7 +28,7 @@ function perDay(chapters: number): string {
 	return `environ un chapitre tous les ${Math.max(2, Math.round(1 / chapters))} jours`;
 }
 
-function inDays(days: number, date: string): string {
+export function inDays(days: number, date: string): string {
 	if (days === 0) return 'aujourd’hui';
 	if (days === 1) return `demain (${day(date)})`;
 	return `dans ${plural(days, 'jour')} (${day(date)})`;
@@ -51,7 +51,8 @@ export function courseFacts(course: CourseSummary, today: string, chapters: Chap
 	const constats: string[] = [];
 	let conseil: string;
 	const seen = course.progress.seen.done;
-	const recent = Math.round(plan.recentPace * 14);
+	const recent = plan.recentlyStudied;
+	const inTime = plan.status === 'ahead' || plan.status === 'on_track';
 	const next = nextChapter(chapters);
 	const nextHint = next ? ` Ton prochain chapitre : « ${next.title} »${next.studyStatus === 'in_progress' ? ', que tu as déjà commencé' : ''}.` : '';
 
@@ -91,18 +92,22 @@ export function courseFacts(course: CourseSummary, today: string, chapters: Chap
 		conseil = `Commence l’étude dès aujourd’hui par un premier chapitre.${nextHint}`;
 	} else {
 		constats.push(`${plural(plan.studied, 'chapitre')} ${agree(plan.studied, 'étudié')} sur ${plan.total}, il en reste ${plan.remaining} à étudier.`);
-		if (recent === 0) {
-			constats.push('Aucun chapitre étudié ces 14 derniers jours.');
+		if (recent === 0 && !inTime && !undated) {
+			constats.push('Aucun chapitre de ce cours étudié ces 7 derniers jours.');
 			if (plan.chaptersPerDay !== null) constats.push(`Pour finir avant l’examen, il faudrait ${perDay(plan.chaptersPerDay)}.`);
 			conseil = next ? `Aujourd’hui, étudie ton prochain chapitre, « ${next.title} » : un seul suffit pour relancer la machine, inutile de culpabiliser.` : 'Aujourd’hui, étudie un chapitre : un seul suffit pour relancer la machine, inutile de culpabiliser.';
 		} else if (undated) {
-			constats.push(`${plural(recent, 'chapitre')} ${agree(recent, 'étudié')} ces 14 derniers jours.`);
-			conseil = `Garde ce rythme et fixe la date de ton examen pour planifier la suite.${nextHint}`;
-		} else if (plan.status === 'on_track') {
-			constats.push(`${plural(recent, 'chapitre')} ${agree(recent, 'étudié')} ces 14 derniers jours : à ce rythme, tout sera étudié avant l’examen${plan.projectedFinish ? ` (vers ${day(plan.projectedFinish)})` : ''}.`);
+			if (recent > 0) constats.push(`${plural(recent, 'chapitre')} ${agree(recent, 'étudié')} ces 7 derniers jours.`);
+			conseil = `${recent > 0 ? 'Garde ce rythme et fixe' : 'Fixe'} la date de ton examen pour planifier la suite.${nextHint}`;
+		} else if (inTime) {
+			if (recent > 0) constats.push(`${plural(recent, 'chapitre')} de ce cours ${agree(recent, 'étudié')} ces 7 derniers jours.`);
+			constats.push(`À ton rythme actuel, tout sera étudié avant les révisions${plan.projectedFinish ? ` (vers ${day(plan.projectedFinish)})` : ''} : tu es ${plan.status === 'ahead' ? 'en avance' : 'à temps'}.`);
 			conseil = `Garde ce rythme et réserve les derniers jours avant l’examen aux révisions.${nextHint}`;
+		} else if (plan.status === 'measuring') {
+			constats.push(`${plural(recent, 'chapitre')} de ce cours ${agree(recent, 'étudié')} ces 7 derniers jours.`);
+			conseil = `Avance un chapitre à la fois.${nextHint}`;
 		} else {
-			constats.push(`${plural(recent, 'chapitre')} ${agree(recent, 'étudié')} ces 14 derniers jours : à ce rythme, la matière ne sera pas finie avant l’examen${plan.projectedFinish ? ` (fin estimée ${day(plan.projectedFinish)})` : ''}.`);
+			constats.push(`${plural(recent, 'chapitre')} de ce cours ${agree(recent, 'étudié')} ces 7 derniers jours. À ton rythme actuel, la matière ne sera pas finie à temps pour réviser${plan.projectedFinish ? ` (fin estimée ${day(plan.projectedFinish)})` : ''}.`);
 			if (plan.chaptersPerDay !== null) constats.push(`Pour finir à temps, il faudrait ${perDay(plan.chaptersPerDay)}.`);
 			conseil = `Accélère un peu, sans culpabiliser : vise ${plan.chaptersPerDay !== null ? perDay(plan.chaptersPerDay) : 'un chapitre de plus par jour'}.${nextHint}`;
 		}
@@ -136,11 +141,16 @@ function examConstats(exam: SessionExam): { constats: string[]; conseil: string 
 		if (exam.planStatus === 'behind') {
 			constats.push('Au rythme actuel, la matière ne sera pas finie à temps.');
 			conseil = `Il te reste ${remaining} à étudier : accélère un peu sur ce cours.`;
-		} else if (exam.planStatus === 'on_track') {
+		} else if (exam.planStatus === 'watch') {
+			constats.push('À surveiller : au rythme actuel, la matière ne serait pas finie à temps.');
+			conseil = `Il te reste ${remaining} à étudier : avance régulièrement sur ce cours.`;
+		} else if (exam.planStatus === 'measuring') {
+			conseil = `Avance un chapitre à la fois : il t’en reste ${num(exam.chaptersRemaining)} à étudier.`;
+		} else if (exam.planStatus === 'on_track' || exam.planStatus === 'ahead') {
 			constats.push('Au rythme actuel, la matière sera finie à temps.');
 			conseil = `Garde ce rythme pour finir les ${remaining} restants.`;
 		} else {
-			constats.push('Aucun chapitre de ce cours étudié ces 14 derniers jours.');
+			constats.push('Aucun chapitre étudié ces derniers jours.');
 			conseil = `Remets-toi à ce cours avec un chapitre aujourd’hui : il t’en reste ${num(exam.chaptersRemaining)} à étudier.`;
 		}
 	}
@@ -222,7 +232,7 @@ const STYLE = [
 const OFF_STYLE = /\bfolio\b|\bl['’]\s?étudiant|\bcet(te)? étudiant|\bl['’]utilisat(eur|rice)|\bvous\b|\bvos\b|\bvotre\b|\bnous\b|\b(reprenons|commençons|commencons|continuons|étudions|travaillons|allons)\b/i;
 const text = (max: number) => z.string().trim().min(1).max(max).refine((value) => !OFF_STYLE.test(value), 'Texte hors consignes.');
 
-const bullets = (lines: string[]) => lines.map((line) => `- ${line}`).join('\n');
+export const bullets = (lines: string[]) => lines.map((line) => `- ${line}`).join('\n');
 
 export const sessionOutput = z.object({
 	title: text(120),

@@ -44,7 +44,7 @@ describe('script de migration', () => {
 		const copies = readdirSync(join(root, 'backups'));
 		expect(copies).toHaveLength(1);
 		const copy = new Database(join(root, 'backups', copies[0]), { readonly: true });
-		expect(copy.prepare('SELECT count(*) AS n FROM schema_migrations').get()).toEqual({ n: 7 });
+		expect(copy.prepare('SELECT count(*) AS n FROM schema_migrations').get()).toEqual({ n: 9 });
 		copy.close();
 	});
 

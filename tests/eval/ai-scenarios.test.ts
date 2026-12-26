@@ -27,7 +27,7 @@ function courseOf(name: string, examInDays: number, specs: Spec[], examGrade: nu
 	}));
 	const examDate = addDays(TODAY, examInDays);
 	const count = (key: 'seenStatus' | 'notesStatus' | 'studyStatus') => chapters.filter((chapter) => chapter[key] === 'done').length;
-	const axis = (done: number) => ({ done, inProgress: 0, total: chapters.length, percent: Math.round((done / chapters.length) * 100) });
+	const axis = (done: number) => ({ done, inProgress: 0, total: chapters.length, doneWeight: done, totalWeight: chapters.length, percent: Math.round((done / chapters.length) * 100) });
 	const course: CourseSummary = {
 		id: name, name, universityCode: null, description: null, credits: 5, examDate, examTime: null, expectedChapterCount: null, examGrade,
 		chapterCount: chapters.length,

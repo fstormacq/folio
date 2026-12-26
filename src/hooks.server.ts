@@ -1,5 +1,6 @@
 import { redirect, type Handle } from '@sveltejs/kit';
-import { userForSession, SESSION_COOKIE } from '$lib/server/auth/session';
+import { sandboxUser } from '$lib/server/auth/sandbox';
+import { createSession, userForSession, SESSION_COOKIE, sessionCookieOptions } from '$lib/server/auth/session';
 import { hasAnyUsers } from '$lib/server/services/accounts';
 
 const publicPaths = new Set(['/setup', '/login', '/healthz', '/manifest.webmanifest']);
@@ -31,6 +32,12 @@ const route: Handle = async ({ event, resolve }) => {
 	const token = event.cookies.get(SESSION_COOKIE);
 	event.locals.user = token ? await userForSession(token) : null;
 	if (token && !event.locals.user) event.cookies.delete(SESSION_COOKIE, { path: '/' });
+
+	// The login page stays reachable, to sign in with another account.
+	if (!event.locals.user && !publicRoute) {
+		event.locals.user = sandboxUser();
+		if (event.locals.user) event.cookies.set(SESSION_COOKIE, createSession(event.locals.user.id), sessionCookieOptions());
+	}
 
 	if (!event.locals.user) {
 		const accountsExist = hasAnyUsers();

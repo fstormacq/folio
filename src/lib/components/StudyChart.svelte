@@ -2,7 +2,7 @@
 	import { daysBetween, formatShortDate } from '$lib/format';
 
 	let { completions, total, start, examDate, today }: {
-		completions: string[];
+		completions: { date: string; weight: number }[];
 		total: number;
 		start: string;
 		examDate: string;
@@ -16,13 +16,13 @@
 	const x = (date: string) => pad.left + (Math.max(0, Math.min(span, daysBetween(start, date))) / span) * (width - pad.left - pad.right);
 	const y = (value: number) => height - pad.bottom - (total ? value / total : 0) * (height - pad.top - pad.bottom);
 
-	const sorted = $derived([...completions].filter((date) => date <= today).sort());
+	const sorted = $derived(completions.filter(({ date }) => date <= today).sort((a, b) => a.date.localeCompare(b.date)));
 	const line = $derived.by(() => {
-		let count = sorted.filter((date) => date < start).length;
+		let count = sorted.filter(({ date }) => date < start).reduce((sum, { weight }) => sum + weight, 0);
 		const points = [`${x(start)},${y(count)}`];
-		for (const date of sorted.filter((value) => value >= start)) {
+		for (const { date, weight } of sorted.filter((value) => value.date >= start)) {
 			points.push(`${x(date)},${y(count)}`);
-			count += 1;
+			count += weight;
 			points.push(`${x(date)},${y(count)}`);
 		}
 		const end = today < examDate ? today : examDate;
@@ -32,7 +32,7 @@
 </script>
 
 <figure class="chart" bind:clientWidth={width}>
-	<svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Étude : ${line.current} chapitres sur ${total}. La ligne pointillée montre le rythme à tenir jusqu’à l’examen.`}>
+	<svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Étude : ${Math.round(total ? (line.current / total) * 100 : 0)} % de la matière. La ligne pointillée montre le rythme à tenir jusqu’à l’examen.`}>
 		<line class="grid" x1={pad.left} x2={width - pad.right} y1={y(total)} y2={y(total)} />
 		<line class="grid" x1={pad.left} x2={width - pad.right} y1={y(0)} y2={y(0)} />
 		{#if today < examDate}

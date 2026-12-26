@@ -12,7 +12,7 @@ export function semesterExams(semester: Semester, today: string) {
 		examDate: course.examDate,
 		examTime: course.examTime,
 		examGrade: course.examGrade,
-		studyPercent: course.plan.total ? (course.plan.studied / course.plan.total) * 100 : null,
+		studyPercent: course.progress.study.percent,
 		chaptersRemaining: course.plan.remaining,
 		planStatus: course.plan.status
 	})), today);

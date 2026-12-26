@@ -12,10 +12,11 @@
 
 	let { data, form } = $props();
 
-	type Feature = 'sessionMessages' | 'courseAnalysis';
+	type Feature = 'sessionMessages' | 'courseAnalysis' | 'dailyPlan';
 	const features: { key: Feature; label: string; short: string; hint: string }[] = [
 		{ key: 'sessionMessages', label: 'Messages d’examens', short: 'Examens', hint: 'Message de session et conseil pour chaque examen à venir, sur la page Examens.' },
-		{ key: 'courseAnalysis', label: 'Analyse des cours', short: 'Cours', hint: 'Résumé de l’avancement et prochaine étape, sur la page de chaque cours.' }
+		{ key: 'courseAnalysis', label: 'Analyse des cours', short: 'Cours', hint: 'Résumé de l’avancement et prochaine étape, sur la page de chaque cours.' },
+		{ key: 'dailyPlan', label: 'Suggestion du jour', short: 'Jour', hint: 'L’IA choisit et ordonne les tâches de « Que faire aujourd’hui » pendant le blocus et la session. Désactivée, Folio les choisit avec ses propres règles.' }
 	];
 	// All under 4 GB, with an explicit quantization: "qwen3.5:2b" alone is the heavier q8_0 build.
 	const suggestions = [
@@ -93,7 +94,7 @@
 	const compareB = $derived(pickedB && installed(pickedB) ? pickedB : (data.models.find((model) => model.name !== compareA)?.name ?? ''));
 	let comparisons = $state<Comparison[]>([]);
 	let comparedFeature = $state<Feature>('sessionMessages');
-	const phrasesFor = { sessionMessages: sessionPhrases, courseAnalysis: coursePhrases };
+	const phrasesFor = { sessionMessages: sessionPhrases, courseAnalysis: coursePhrases, dailyPlan: sessionPhrases };
 	const comparing = $derived(comparisons.some((item) => item.state === 'waiting' || item.state === 'writing'));
 
 	/** One request per model, one after the other: each text shows up as soon as it is ready. */

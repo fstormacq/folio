@@ -6,6 +6,7 @@
 	import ConfirmButton from './ConfirmButton.svelte';
 	import { submit } from '$lib/client/forms';
 	import { axisLongLabels } from '$lib/format';
+	import { effortChoices, MAX_PAGES } from '$lib/chapter-weight';
 	import type { Axis, Chapter, ProgressState } from '$lib/types';
 
 	let { chapter, open = $bindable(false), today }: { chapter: Chapter; open?: boolean; today: string } = $props();
@@ -80,12 +81,20 @@
 	</form>
 
 	<details class="more">
-		<summary>Renommer ou supprimer</summary>
+		<summary>Modifier ou supprimer</summary>
 		<form method="POST" action="?/updateChapter" use:enhance={submit({ onSuccess: () => (open = false) })} class="stack rename">
 			<input type="hidden" name="chapterId" value={chapter.id} />
 			<label class="field">Titre<input name="title" value={chapter.title} maxlength="200" required /></label>
 			<label class="field"><span>Description <span class="optional">facultatif</span></span><input name="description" value={chapter.description ?? ''} maxlength="1000" /></label>
-			<div class="more-actions"><button class="btn secondary" type="submit">Renommer</button></div>
+			<div class="weight">
+				<label class="field"><span>Pages <span class="optional">facultatif</span></span><input type="number" name="pages" min="1" max={MAX_PAGES} step="1" inputmode="numeric" value={chapter.pages ?? ''} /></label>
+				<label class="field">Effort<select name="effort">
+					{#each effortChoices as choice (choice.value)}
+						<option value={choice.value} selected={choice.value === chapter.effort}>{choice.label}</option>
+					{/each}
+				</select></label>
+			</div>
+			<div class="more-actions"><button class="btn secondary" type="submit">Enregistrer</button></div>
 		</form>
 		<div class="delete">
 			<ConfirmButton action="?/deleteChapter" fields={{ chapterId: chapter.id }} title="Supprimer ce chapitre ?" message={`« ${chapter.title} » et sa progression seront définitivement supprimés.`} confirmLabel="Supprimer" label="Supprimer le chapitre" />
@@ -111,6 +120,7 @@
 	.more { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--separator); }
 	.more summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 600; cursor: pointer; }
 	.rename { margin-top: 8px; }
+	.weight { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 	.more-actions { display: flex; justify-content: flex-end; }
 	.delete { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--separator); }
 </style>
