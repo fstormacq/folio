@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DayPlan from '$lib/components/DayPlan.svelte';
 	import ProgressRings from '$lib/components/ProgressRings.svelte';
 	import Timeline from '$lib/components/Timeline.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
@@ -8,7 +9,8 @@
 	import {
 		daysBetween, formatDayMonth, formatLongDate, formatNumber, formatPace, formatTime, formatWeekday, phaseLabels, planStatusLabels, planStatusTone, plural, relativeDays, trendLabels
 	} from '$lib/format';
-	import type { CourseSummary } from '$lib/types';
+	import { insightText } from '$lib/client/insight.svelte';
+	import type { CourseSummary, DayPlan as DayPlanData } from '$lib/types';
 
 	let { data } = $props();
 
@@ -24,6 +26,9 @@
 			.sort((a, b) => a.plan.examDate.localeCompare(b.plan.examDate) || (a.examTime ?? '').localeCompare(b.examTime ?? ''))[0] ?? null
 	);
 	const exams = $derived(courses.filter((course) => course.plan.status !== 'empty').map((course) => ({ date: course.plan.examDate, label: course.name, estimated: course.plan.examDateIsEstimated })));
+
+	const aiDay = insightText<DayPlanData>(() => data.day?.ai, () => '/suggestion');
+	const dayPlan = $derived(aiDay.value ?? data.day?.plan ?? null);
 
 	let addOpen = $state(false);
 	let addMany = $state(false);
@@ -78,6 +83,8 @@
 				<BulkCourses semesterId={semester.id} submitLabel="Créer" />
 			</section>
 		{:else}
+			{#if dayPlan}<div class="day"><DayPlan plan={dayPlan} choosing={aiDay.pending} /></div>{/if}
+
 			<section class="hero">
 				<article class="card card-pad countdown">
 					{#if nextExam}
@@ -102,7 +109,7 @@
 
 			<section class="section" aria-labelledby="plan-title">
 				<div class="section-header">
-					<h2 id="plan-title">Plan du jour</h2>
+					<h2 id="plan-title">Rythme par cours</h2>
 					{#if overview.pace.neededPerDay > 0}<span class="meta">≈ {formatPace(overview.pace.neededPerDay, overview.inPages)} par jour pour tout finir à temps</span>{/if}
 				</div>
 				{#if activePlans.length}
@@ -207,6 +214,8 @@
 	.onboarding .lead { margin: 6px 0 20px; }
 	.step { color: var(--accent); font-size: var(--text-footnote); font-weight: 600; }
 
+	.day { margin-bottom: 24px; }
+	.day :global(.section) { margin-top: 0; }
 	.hero { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 	.countdown { display: grid; align-content: space-between; gap: 12px; }
 	.count { display: flex; align-items: baseline; gap: 10px; }

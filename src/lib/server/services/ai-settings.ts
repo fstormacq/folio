@@ -3,8 +3,8 @@ import { z } from 'zod';
 import { db } from '$lib/server/db';
 import { appSettings } from '$lib/server/db/schema';
 
-export type AiFeature = 'sessionMessages' | 'courseAnalysis';
-export const aiFeatures: AiFeature[] = ['sessionMessages', 'courseAnalysis'];
+export type AiFeature = 'sessionMessages' | 'courseAnalysis' | 'dailyPlan';
+export const aiFeatures: AiFeature[] = ['sessionMessages', 'courseAnalysis', 'dailyPlan'];
 
 const featureSettings = z.object({ enabled: z.boolean().default(true), model: z.string().min(1).max(200).nullable().default(null) });
 /** How long a model stays in RAM after a generation. */
@@ -15,7 +15,9 @@ const storedSettings = z.object({
 	enabled: z.boolean().default(false),
 	keepAlive: z.enum(keepAliveChoices).default('1m'),
 	sessionMessages: featureSettings.default({ enabled: true, model: null }),
-	courseAnalysis: featureSettings.default({ enabled: true, model: null })
+	courseAnalysis: featureSettings.default({ enabled: true, model: null }),
+	// Off by default: the rules already give a good list (see tests/eval/daily-plan.test.ts).
+	dailyPlan: featureSettings.default({ enabled: false, model: null })
 });
 
 export type AiSettings = z.infer<typeof storedSettings>;

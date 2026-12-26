@@ -86,5 +86,17 @@ export type Chapter = {
 export type SessionInsight = { title: string; body: string; /** Course id → short line. */ exams: Record<string, string> };
 /** aside: an optional light remark from the model, shown under the analysis. */
 export type CourseInsight = { summary: string; nextStep: string; aside?: string };
+export type DayTask = {
+	kind: 'study' | 'notes' | 'revise';
+	courseId: string;
+	courseName: string;
+	chapterId: string | null;
+	label: string;
+	detail: string | null;
+	reason: string;
+	/** Null when it cannot be checked off (revision). */
+	done: boolean | null;
+};
+export type DayPlan = { tasks: DayTask[]; byModel: boolean };
 /** Null: no text to show. Pending: the page has to ask for it; the key changes with the facts. */
 export type Insight<T> = { state: 'ready'; value: T } | { state: 'pending'; key: string } | null;

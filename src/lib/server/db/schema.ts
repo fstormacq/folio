@@ -157,7 +157,7 @@ export const appSettings = sqliteTable('app_settings', {
 
 export const aiInsights = sqliteTable('ai_insights', {
 	userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-	kind: text('kind', { enum: ['session', 'course'] }).notNull(),
+	kind: text('kind', { enum: ['session', 'course', 'day'] }).notNull(),
 	subjectId: text('subject_id').notNull(),
 	inputHash: text('input_hash').notNull(),
 	model: text('model').notNull(),
@@ -165,7 +165,7 @@ export const aiInsights = sqliteTable('ai_insights', {
 	createdAt: text('created_at').notNull()
 }, (table) => [
 	primaryKey({ columns: [table.userId, table.kind, table.subjectId] }),
-	check('ai_insight_kind_valid', sql`${table.kind} in ('session', 'course')`)
+	check('ai_insight_kind_valid', sql`${table.kind} in ('session', 'course', 'day')`)
 ]);
 
 export const schema = { users, semesters, courses, chapters, sessions, loginAttempts, appSettings, aiInsights };

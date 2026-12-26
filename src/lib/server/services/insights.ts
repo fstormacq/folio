@@ -29,11 +29,11 @@ const latest = new Map<string, string>();
 const FAILURE_PAUSE_MS = 10 * 60 * 1000;
 const failures = new Map<string, number>();
 
-function recentlyFailed(hash: string): boolean {
+export function recentlyFailed(hash: string): boolean {
 	return (failures.get(hash) ?? 0) > Date.now();
 }
 
-function rememberFailure(hash: string) {
+export function rememberFailure(hash: string) {
 	const now = Date.now();
 	for (const [key, until] of failures) if (until <= now) failures.delete(key);
 	failures.set(hash, now + FAILURE_PAUSE_MS);

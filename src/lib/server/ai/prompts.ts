@@ -16,9 +16,9 @@ export const PROMPT_VERSION = 8;
 
 const numberFormat = new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 1 });
 const dateFormat = new Intl.DateTimeFormat('fr-BE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
-const num = (value: number) => numberFormat.format(value);
+export const num = (value: number) => numberFormat.format(value);
 const day = (iso: string) => dateFormat.format(new Date(`${iso}T00:00:00Z`));
-const plural = (count: number, one: string, many = `${one}s`) => `${num(count)} ${count === 1 ? one : many}`;
+export const plural = (count: number, one: string, many = `${one}s`) => `${num(count)} ${count === 1 ? one : many}`;
 const grade = (value: number) => `${num(value)}/20`;
 const agree = (count: number, word: string) => (count > 1 ? `${word}s` : word);
 
@@ -28,7 +28,7 @@ function perDay(chapters: number): string {
 	return `environ un chapitre tous les ${Math.max(2, Math.round(1 / chapters))} jours`;
 }
 
-function inDays(days: number, date: string): string {
+export function inDays(days: number, date: string): string {
 	if (days === 0) return 'aujourd’hui';
 	if (days === 1) return `demain (${day(date)})`;
 	return `dans ${plural(days, 'jour')} (${day(date)})`;
@@ -232,7 +232,7 @@ const STYLE = [
 const OFF_STYLE = /\bfolio\b|\bl['’]\s?étudiant|\bcet(te)? étudiant|\bl['’]utilisat(eur|rice)|\bvous\b|\bvos\b|\bvotre\b|\bnous\b|\b(reprenons|commençons|commencons|continuons|étudions|travaillons|allons)\b/i;
 const text = (max: number) => z.string().trim().min(1).max(max).refine((value) => !OFF_STYLE.test(value), 'Texte hors consignes.');
 
-const bullets = (lines: string[]) => lines.map((line) => `- ${line}`).join('\n');
+export const bullets = (lines: string[]) => lines.map((line) => `- ${line}`).join('\n');
 
 export const sessionOutput = z.object({
 	title: text(120),

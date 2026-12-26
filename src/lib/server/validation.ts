@@ -197,14 +197,16 @@ export const aiSettingsInput = z.object({
 	keepAlive: z.enum(['0', '1m', '5m', '30m']).optional().default('1m'),
 	sessionMessagesEnabled: checkbox,
 	courseAnalysisEnabled: checkbox,
+	dailyPlanEnabled: checkbox,
 	// Empty: the default model (AI_MODEL).
 	sessionMessagesModel: z.union([z.literal(''), aiModelName]).optional().transform((value) => value || null),
-	courseAnalysisModel: z.union([z.literal(''), aiModelName]).optional().transform((value) => value || null)
+	courseAnalysisModel: z.union([z.literal(''), aiModelName]).optional().transform((value) => value || null),
+	dailyPlanModel: z.union([z.literal(''), aiModelName]).optional().transform((value) => value || null)
 });
 export const aiPullInput = z.object({ name: aiModelName.min(1, 'Indique le nom du modèle.') });
 // Checked against the installed models, so any name Ollama reports is accepted.
 const installedModelName = z.string().trim().min(1).max(200);
-export const aiTestInput = z.object({ feature: z.enum(['sessionMessages', 'courseAnalysis']), model: installedModelName.optional() });
+export const aiTestInput = z.object({ feature: z.enum(['sessionMessages', 'courseAnalysis', 'dailyPlan']), model: installedModelName.optional() });
 export const aiModelInput = z.object({ name: installedModelName });
 
 export function formObject(form: FormData): Record<string, string> {
