@@ -1,10 +1,12 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
-	let { open = $bindable(false), title, subtitle, children, footer, size = 'm' }: {
+	let { open = $bindable(false), title, subtitle, headerAction, children, footer, size = 'm' }: {
 		open?: boolean;
 		title: string;
 		subtitle?: string;
+		/** Button shown in the header, before the close button. */
+		headerAction?: Snippet;
 		children: Snippet;
 		footer?: Snippet;
 		size?: 's' | 'm' | 'l';
@@ -26,12 +28,13 @@
 <dialog bind:this={dialog} class={`sheet size-${size}`} onclose={() => (open = false)} onclick={onBackdrop} aria-label={title}>
 	{#if open}
 		<div class="sheet-body">
-			<header class="sheet-header">
+			<header class="sheet-header" class:with-action={headerAction}>
 				<span class="grabber" aria-hidden="true"></span>
 				<div>
 					<h2>{title}</h2>
 					{#if subtitle}<p class="footnote">{subtitle}</p>{/if}
 				</div>
+				{#if headerAction}<div class="header-action">{@render headerAction()}</div>{/if}
 				<button type="button" class="close" aria-label="Fermer" onclick={() => (open = false)}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg>
 				</button>
@@ -52,6 +55,9 @@
 	.sheet-header { position: relative; display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 22px 20px 6px 24px; }
 	.sheet-header h2 { font-size: 19px; letter-spacing: -.012em; }
 	.sheet-header p { margin-top: 2px; }
+	/* A long title wraps instead of pushing the action out of the sheet. */
+	.with-action > div:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+	.header-action { flex: none; }
 	.grabber { display: none; }
 	.close { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; padding: 0; border: 0; border-radius: 50%; color: var(--text-secondary); background: var(--fill); }
 	.close:hover { background: var(--fill-strong); }
