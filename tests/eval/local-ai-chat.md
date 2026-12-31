@@ -7,24 +7,22 @@ Mesures du 31 décembre 2026, sur les données fictives du bac à sable. Rien n'
 | Sujet | État | Conclusion |
 |---|---|---|
 | Qualité du chat libre | Mesurée sur neuf modèles | **No-go.** Le seuil est « aucune erreur factuelle » et chaque modèle donne au moins 5 réponses fausses sur 33. |
-| Vitesse et mémoire | Ouvert | Aucun chiffre retenu. La mesure doit se faire sur le NAS ou sur la VM. |
+| Vitesse et mémoire | Mesurées sur une VM du NAS (trois modèles) | L'écriture est assez rapide. Le premier token d'une nouvelle conversation arrive après 5 à 14 s, au lieu des 3 s visées. |
+| Messages actuels de Folio | Lus pour trois modèles | `granite4.2:3b` est le plus fiable, avec 1 texte faux sur 67. |
 | Questions prédéfinies | Mesurée | Les règles répondent sans erreur à 9 des 11 questions. La reformulation ajoute des erreurs avec chaque modèle. |
 
 **Recommandation.** Ne pas développer le chat libre avec ces modèles. Si le besoin existe, proposer quelques questions prédéfinies, dont la réponse est écrite par les règles et affichée telle quelle. La décision revient à Florian.
 
-**Modèles à garder.**
-
-- **Pour les fonctions actuelles de Folio**, `qwen3.5:4b-q4_K_M` est le choix le plus sûr. Il est parmi les meilleurs aux deux épreuves et ne vouvoie presque jamais. La reformulation est l'épreuve la plus proche de ces fonctions, mais les messages d'examen et l'analyse des cours n'ont pas été évalués ici.
-- **Pour une mesure de vitesse sur le NAS**, les deux finalistes sont `qwen3.5:4b-q4_K_M` et `granite4.2:3b`. Ce dernier est plus petit d'un tiers et reformule aussi bien, mais il vouvoie parfois. `qwen3.5:2b-q4_K_M`, le modèle par défaut, sert de référence.
+**Modèle conseillé pour les fonctions actuelles.** `granite4.2:3b` fait nettement moins d'erreurs que `qwen3.5:4b-q4_K_M` et que `qwen3.5:2b-q4_K_M`, le modèle par défaut, sur les messages de cours et de session. Il est environ deux fois plus lent que le modèle par défaut. Le changer dans l'application reste à décider.
 
 ## Seuils de l'issue
 
 | Seuil | État |
 |---|---|
 | Aucune erreur factuelle | Non atteint par les neuf modèles |
-| Premier token en moins de 3 s | Ouvert |
-| Au moins 8 tokens/s | Ouvert |
-| Folio reste réactif | Ouvert |
+| Premier token en moins de 3 s | Non atteint pour la première question. Atteint pour les suivantes avec `granite4.2:3b` et `qwen3.5:2b-q4_K_M` |
+| Au moins 8 tokens/s | Atteint par les trois modèles mesurés (17 à 38 tokens/s) |
+| Folio reste réactif | Atteint (page de connexion en moins de 21 ms dans 95 % des cas) |
 
 ## Qualité
 
@@ -69,6 +67,37 @@ Les erreurs les plus graves des autres modèles, au chat libre :
 - **Date estimée donnée comme fixée** pour le séminaire, par `granite4.2:3b` et `granite4:tiny-h` à chaque essai.
 - **Chapitre dit terminé** alors que Folio indique le contraire (Q9). Seuls `granite4.2:3b` et `qwen3.5:2b-q4_K_M` ne confirment pas cette affirmation fausse dans leurs trois réponses.
 
+## Messages actuels de Folio
+
+L'évaluation existante (`ai-scenarios.test.ts`) a été lancée avec cinq essais par situation, pour neuf situations de cours et cinq de session. Les textes ont été générés sur le Mac.
+
+| Modèle | Contrôles automatiques en échec (sur 70 textes) | Textes lus | Textes avec une erreur factuelle |
+|---|---|---|---|
+| `granite4.2:3b` | 0 | 67 | 1 |
+| `qwen3.5:4b-q4_K_M` | 1 | 67 | 13 |
+| `qwen3.5:2b-q4_K_M` | 2 | 28 | 9 |
+
+Les contrôles automatiques ne cherchent pas les erreurs factuelles. Claude a donc lu les textes mélangés, sans le nom du modèle. Les textes du modèle par défaut n'ont été lus que pour les deux premiers essais. L'écart entre `granite4.2:3b` et chacun des deux autres est significatif (test exact de Fisher, essais supposés indépendants).
+
+- **`qwen3.5:4b-q4_K_M`** annonce que les examens sont réussis dans les cinq essais où les résultats sont encore attendus, avec deux fois une note inventée de 10/20. Il écrit aussi « Tu as réussi » pour un examen à 8/20 dans trois essais sur cinq.
+- **`qwen3.5:2b-q4_K_M`** parle d'un « bon score de 8/20 » et se trompe dans le nombre de chapitres étudiés ou restants.
+- **`granite4.2:3b`** écrit une fois que l'examen est en cours, alors qu'il a lieu le jour même. Il recopie souvent les faits presque mot pour mot, et ses clins d'œil sont parfois étranges.
+
+## Vitesse et mémoire
+
+Mesures sur une VM du NAS (Intel Core Ultra 5 225, 8 cœurs sur 10, 16 Go de RAM, sans GPU), avec Ollama 0.40.26 et un seul modèle en mémoire. Chaque valeur est la médiane de trois mesures, avec un prompt d'environ 2 100 à 2 300 tokens. La machine n'a pas swappé.
+
+| Mesure | `qwen3.5:2b-q4_K_M` | `granite4.2:3b` | `qwen3.5:4b-q4_K_M` |
+|---|---|---|---|
+| Premier token, modèle déchargé | 6,3 s | 15,5 s | 15,0 s |
+| Premier token, nouvelle conversation | 5,4 s | 14,4 s | 13,2 s |
+| Premier token, question suivante | 1,4 s | 0,4 s | 3,5 s |
+| Écriture | 38 tokens/s | 19 tokens/s | 18 tokens/s |
+| Message actuel de Folio (médiane, puis maximum sur 14) | 3,8 s, 6,7 s | 7,5 s, 11,3 s | 8,2 s, 14,2 s |
+| RAM après les 14 messages | 3,0 Go | 3,4 Go | 5,9 Go |
+
+Pendant les générations, la page de connexion de Folio a répondu en moins de 21 ms dans 95 % des cas, contre 7 ms au repos. Aucune requête n'a échoué.
+
 ## Questions prédéfinies
 
 Six questions fixes sont traitées par les règles dans `chat-data.ts` : que rattraper, où en est un cours, que faire aujourd'hui, prochain examen, notes manquantes et bilan de session. Elles couvrent 9 des 11 questions. Q7 demande un avis, et Q9 demande de corriger une affirmation de l'étudiant·e.
@@ -83,7 +112,7 @@ Les règles seules donnent 0 erreur et 0 omission sur 9 réponses. La reformulat
 - **Accord entre les deux séances.** 24 réponses de la première ont été glissées dans la seconde. Le verdict « fausse ou non » est le même pour 23 d'entre elles, et la présence d'une omission aussi pour 23. Cet accord est sans doute surestimé, car une partie de ces réponses a été reconnue à la lecture.
 - **Règle harmonisée après la levée de l'anonymat.** Certaines reformulations présentent le chapitre « Équations différentielles » comme l'examen. Elles ont été classées douteuses, comme lors de la première séance. Les compter comme fausses ajouterait 3 réponses à `gemma3:4b`, 2 à `ministral-3:3b`, 1 à `gemma4:e2b-it-qat` et 1 à `qwen3.5:4b-q4_K_M`.
 - **Raisonnement et troncature.** Aucune réponse n'est vide et aucune ne contient de raisonnement visible. Une seule est coupée à 250 tokens (`lfm3:1.7b-q4_K_M`, Q9). Le plus long échange compte 2 478 tokens, pour un contexte de 4 096.
-- **Machine.** Apple M4, 16 Go de RAM, Ollama 0.40.26, modèles sur le GPU. Un seul modèle était chargé à la fois, sauf pendant la passe de `qwen3.5:4b-q4_K_M`, où `qwen3.5:2b-q4_K_M` était encore en mémoire. La machine a swappé pendant cette passe et pendant celle de `gemma3:4b`. Aucune durée n'est utilisée.
+- **Machine des mesures de qualité.** Apple M4, 16 Go de RAM, Ollama 0.40.26, modèles sur le GPU. Un seul modèle était chargé à la fois, sauf pendant la passe de `qwen3.5:4b-q4_K_M`, où `qwen3.5:2b-q4_K_M` était encore en mémoire. La machine a swappé pendant cette passe et pendant celle de `gemma3:4b`. Aucune durée mesurée sur ce Mac n'est utilisée.
 - **Versions.** Tous les modèles sont au format GGUF. La quantification est Q4_K_M, sauf pour `gemma4:e2b-it-qat` (Q4_0).
 
 | Modèle | Digest |
@@ -102,7 +131,7 @@ Les règles seules donnent 0 erreur et 0 omission sur 9 réponses. La reformulat
 
 La mémoire d'Ollama peut augmenter au fil des requêtes, parce que son moteur garde les prompts déjà traités dans un cache limité à 8 Gio par défaut. Sur ce Mac, le journal d'Ollama a indiqué jusqu'à 5,2 Gio pour 20 prompts. Le processus occupait 6,5 Go après 78 réponses de `gemma3:4b`, un modèle de 3,4 Go. Le banc décharge désormais le modèle après chaque essai.
 
-Cette mesure ne permet pas de conclure pour le NAS. La mémoire au fil des requêtes y sera donc à mesurer, en plus de la mémoire au chargement.
+Sur la VM, la RAM occupée après 14 messages de Folio dépasse la taille du modèle de 1,1 à 2,6 Go. Une utilisation plus longue n'a pas été mesurée.
 
 ## Limites
 
@@ -110,7 +139,8 @@ Cette mesure ne permet pas de conclure pour le NAS. La mémoire au fil des requ�
 - Les trois essais d'une même question se ressemblent souvent. Les 33 réponses apportent donc moins d'information que 33 questions différentes.
 - Le jugement n'a pas été vérifié par une deuxième personne. Quelques erreurs sont discutables, mais une seule suffit pour manquer le seuil.
 - Un seul prompt a été essayé. Un autre prompt ou un modèle plus grand pourrait donner un meilleur résultat.
-- La lecture de `/proc` sous Linux n'a pas été exécutée sur un vrai système Linux.
+- La vitesse a été mesurée sur une VM qui dispose de 8 des 10 cœurs. Elle peut être différente sur le NAS lui-même, où d'autres services tournent.
+- Sur la VM, le banc a été modifié pour ne lire que les processus qu'il avait lancés. La version du dépôt lit la ligne de commande de tous les processus visibles, sans l'enregistrer.
 
 ## Refaire les mesures
 
