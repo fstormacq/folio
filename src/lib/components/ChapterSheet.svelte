@@ -141,7 +141,7 @@
 
 <style>
 	/* Same height as the close button, so that the header reads as one line. */
-	.switch { min-height: 32px; padding: 0 12px; border-radius: 999px; }
+	.btn.switch { min-height: 32px; padding: 0 12px; border-radius: 999px; }
 	.view { scroll-margin-top: 14px; }
 	.edit { outline: none; }
 	.complete { margin-bottom: 18px; }
