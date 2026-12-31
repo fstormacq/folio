@@ -75,12 +75,12 @@
 	path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
 	.grid { stroke: var(--separator); stroke-width: 1; }
 	.target { stroke: var(--text-tertiary); stroke-width: 1.6; stroke-dasharray: 4 4; }
-	.line.study { stroke: var(--study); stroke-width: 3.6; }
-	.line.seen { stroke: var(--seen); stroke-width: 1.5; }
-	.line.notes { stroke: var(--notes); stroke-width: 2.6; stroke-dasharray: 0 7; }
+	.line.study { stroke: var(--study); stroke-width: 2.4; }
+	.line.seen { stroke: var(--seen); stroke-width: 1.25; }
+	.line.notes { stroke: var(--notes); stroke-width: 2; stroke-dasharray: 0 6; }
 	.edge { stroke: var(--paper); }
-	.edge.seen { stroke-width: 2.5; }
-	.edge.notes { stroke-width: 4; stroke-dasharray: 0 7; }
+	.edge.seen { stroke-width: 1.7; }
+	.edge.notes { stroke-width: 3.2; stroke-dasharray: 0 6; }
 	.marker { fill: var(--paper); stroke-width: 1.2; }
 	.marker.seen { stroke: var(--seen); }
 	.marker.notes { stroke: var(--notes); }
