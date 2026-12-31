@@ -20,8 +20,9 @@
 	];
 	// All under 4 GB, with an explicit quantization: "qwen3.5:2b" alone is the heavier q8_0 build.
 	const suggestions = [
-		{ name: 'qwen3.5:2b-q4_K_M', note: '1,9 Go, rapide' },
-		{ name: 'qwen3.5:4b-q4_K_M', note: '3,3 Go, plus soigné' },
+		{ name: 'granite4.2:3b-q4_K_M', note: '2,2 Go, le plus fiable' },
+		{ name: 'qwen3.5:2b-q4_K_M', note: '1,9 Go, le plus rapide' },
+		{ name: 'qwen3.5:4b-q4_K_M', note: '3,3 Go' },
 		{ name: 'ministral-3:3b', note: '3 Go, de Mistral, bon en français' },
 		{ name: 'qwen3:4b-instruct', note: '2,5 Go' }
 	];
@@ -243,7 +244,7 @@
 				{/each}
 				<form method="POST" action="?/pullModel" class="setting pull" use:enhance={submit({ onSuccess: () => (pullName = '') })}>
 					<label class="sr-only" for="pull-name">Nom du modèle à télécharger</label>
-					<input id="pull-name" name="name" bind:value={pullName} placeholder="Nom du modèle, par ex. qwen3.5:2b-q4_K_M" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200" required />
+					<input id="pull-name" name="name" bind:value={pullName} placeholder="Nom du modèle, par ex. granite4.2:3b-q4_K_M" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200" required />
 					<button class="btn small" type="submit" disabled={!pullName.trim() || pullBlocked !== null || data.pull?.status === 'running' || !data.reachable}>{pullBlocked ?? 'Télécharger'}</button>
 				</form>
 			</div>
