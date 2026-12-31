@@ -9,7 +9,7 @@
  */
 import { appendFileSync } from 'node:fs';
 import { cpus, loadavg, platform, totalmem } from 'node:os';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { chatSystem, sandboxViews, type SemesterKey, type View } from './chat-data';
 import { loadedModel, otherModels, probeLatency, startProbe, streamChat, swapState, unload, type ChatMessage } from './chat-ollama';
 import { flags, questions, verifyFacts, type Question } from './chat-questions';
@@ -81,6 +81,9 @@ describe.skipIf(!MODEL || !URL)(`chat sur les cours avec ${MODEL}`, () => {
 			if (needed > CONTEXT) throw new Error(`${question.id} : ${needed} tokens possibles pour un contexte de ${CONTEXT}.`);
 		}
 	}, 1_800_000);
+	// The memory of the server grows with every new prompt: unloading gives it back. Nothing is kept from one answer
+	// to the next anyway, each request holds its whole conversation and its seed.
+	afterEach(() => unload(URL, MODEL), 60_000);
 	// Also runs when a test or the checks above fail: the model must not stay in memory.
 	afterAll(async () => {
 		close();
