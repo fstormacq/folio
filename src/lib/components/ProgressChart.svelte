@@ -12,6 +12,9 @@
 		today: string;
 	} = $props();
 
+	/** Nested like the rings of the course: seen outside, notes in the middle, study at the center. */
+	const markerRadius: Record<Axis, number> = { seen: 5.9, notes: 4.1, study: 2.8 };
+
 	let width = $state(640);
 	const height = 144;
 	const pad = { top: 12, right: 8, bottom: 22, left: 8 };
@@ -22,21 +25,20 @@
 	// The three axes share the same total weight, so a single scale.
 	const steps = $derived(progressSteps(chapters, weights, progress.study.totalWeight, { start, examDate, today }));
 	const now = $derived(steps[steps.length - 1]);
-	const linePath = (axis: Axis) => `M${x(steps[0].date)} ${y(steps[0][axis])}${steps.slice(1).map((step) => `H${x(step.date)}V${y(step[axis])}`).join('')}`;
+	// Drawn from today back to the start, so that the dots of the notes line never touch its marker.
+	const linePath = (axis: Axis) => `M${x(now.date)} ${y(now[axis])}${steps.slice(0, -1).reverse().map((step) => `V${y(step[axis])}H${x(step.date)}`).join('')}`;
 	const description = $derived(chartAxes.map((axis) => `${axisLabels[axis]} : ${progress[axis].percent ?? 0} %`).join(' ; '));
 </script>
 
 <!-- Positions are exact, so lines often overlap (all at 0 %, all at 100 %). Each axis keeps its own stroke,
-     thin over thick with a surface edge, and its own end marker: square, diamond and dot fit into each other. -->
+     thin over thick with a surface edge, and its own end marker: large ring, small ring and dot, which form the course rings when they meet. -->
 {#snippet line(axis: Axis, d: string)}
 	{#if axis !== 'study'}<path class={`edge ${axis}`} {d} />{/if}
 	<path class={`line ${axis}`} {d} />
 {/snippet}
 
 {#snippet marker(axis: Axis, cx: number, cy: number)}
-	{#if axis === 'seen'}<rect class="marker seen" x={cx - 7} y={cy - 7} width="14" height="14" rx="2" />
-	{:else if axis === 'notes'}<path class="marker notes" d={`M${cx - 6.4} ${cy}l6.4 -6.4l6.4 6.4l-6.4 6.4z`} />
-	{:else}<circle class="marker study" {cx} {cy} r="3.6" />{/if}
+	<circle class={`marker ${axis}`} {cx} {cy} r={markerRadius[axis]} />
 {/snippet}
 
 <figure class="chart">
@@ -58,7 +60,7 @@
 	<figcaption>
 		<ul class="legend">
 			{#each chartAxes as axis (axis)}
-				<li><svg width="34" height="16" aria-hidden="true">{@render line(axis, 'M2 8H26')}{@render marker(axis, 26, 8)}</svg>{axisLabels[axis]}</li>
+				<li><svg width={25 + markerRadius[axis]} height="16" aria-hidden="true">{@render line(axis, 'M24 8H2')}{@render marker(axis, 24, 8)}</svg>{axisLabels[axis]}</li>
 			{/each}
 			{#if today < examDate}
 				<li><svg width="26" height="16" aria-hidden="true"><line class="target" x1="2" y1="8" x2="24" y2="8" /></svg>Rythme d’étude à tenir</li>
@@ -79,7 +81,7 @@
 	.edge { stroke: var(--paper); }
 	.edge.seen { stroke-width: 2.5; }
 	.edge.notes { stroke-width: 4; stroke-dasharray: 0 7; }
-	.marker { fill: var(--paper); stroke-width: 1.5; }
+	.marker { fill: var(--paper); stroke-width: 1.2; }
 	.marker.seen { stroke: var(--seen); }
 	.marker.notes { stroke: var(--notes); }
 	.marker.study { fill: var(--study); }
