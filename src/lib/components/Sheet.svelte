@@ -27,7 +27,9 @@
 
 <dialog bind:this={dialog} class={`sheet size-${size}`} onclose={() => (open = false)} onclick={onBackdrop} aria-label={title}>
 	{#if open}
-		<div class="sheet-body">
+		<!-- With a header action, the sheet itself takes the first focus: Safari would frame the button, even after a click. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex (never above -1) -->
+		<div class="sheet-body" tabindex={headerAction ? -1 : undefined} autofocus={headerAction ? true : undefined}>
 			<header class="sheet-header" class:with-action={headerAction}>
 				<span class="grabber" aria-hidden="true"></span>
 				<div>
@@ -55,6 +57,7 @@
 	.sheet-header { position: relative; display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 22px 20px 6px 24px; }
 	.sheet-header h2 { font-size: 19px; letter-spacing: -.012em; }
 	.sheet-header p { margin-top: 2px; }
+	.sheet-body[tabindex] { outline: none; }
 	/* A long title wraps instead of pushing the action out of the sheet. */
 	.with-action > div:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 	.header-action { flex: none; }

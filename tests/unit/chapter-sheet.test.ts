@@ -44,10 +44,12 @@ describe('action d’en-tête d’une feuille', () => {
 	const props = { open: true, title: 'Titre', children: snippet('<p>Contenu</p>') };
 
 	it('n’ajoute rien sans action', () => {
-		const names = classNames(render(Sheet, { props }).body);
+		const { body } = render(Sheet, { props });
+		const names = classNames(body);
 		expect(names).toContain('sheet-header');
 		expect(names).not.toContain('header-action');
 		expect(names).not.toContain('with-action');
+		expect(body).not.toContain('autofocus');
 	});
 
 	it('rend l’action avant le bouton de fermeture', () => {
@@ -55,5 +57,11 @@ describe('action d’en-tête d’une feuille', () => {
 		const { body } = render(Sheet, { props: { ...props, headerAction } });
 		expect(classNames(body)).toEqual(expect.arrayContaining(['header-action', 'with-action']));
 		expect(body).toMatch(/header-action[\s\S]*>Action<\/button>[\s\S]*aria-label="Fermer"/);
+	});
+
+	it('donne le premier focus à la feuille, pas au bouton de l’en-tête', () => {
+		const headerAction = snippet('<button type="button">Action</button>');
+		const { body } = render(Sheet, { props: { ...props, headerAction } });
+		expect(body.match(/<[^>]*autofocus[^>]*>/g)).toEqual([expect.stringMatching(/sheet-body[^>]*tabindex="-1"/)]);
 	});
 });
