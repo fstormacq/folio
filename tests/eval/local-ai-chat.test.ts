@@ -11,7 +11,7 @@ import { appendFileSync } from 'node:fs';
 import { cpus, loadavg, platform, totalmem } from 'node:os';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chatSystem, sandboxViews, type SemesterKey, type View } from './chat-data';
-import { loadedModel, probeLatency, startProbe, streamChat, unload, type ChatMessage } from './chat-ollama';
+import { loadedModel, otherModels, probeLatency, startProbe, streamChat, swapState, unload, type ChatMessage } from './chat-ollama';
 import { flags, questions, verifyFacts, type Question } from './chat-questions';
 
 const MODEL = process.env.AI_EVAL ?? '';
@@ -25,6 +25,9 @@ const MAX_REPLY = 250;
 /** Those of `chatJson`; the rest (presence_penalty…) comes from the model, as in the app. */
 const APP_OPTIONS = { num_ctx: CONTEXT, num_predict: MAX_REPLY, temperature: 0.4 };
 const CONTROL_OPTIONS = { ...APP_OPTIONS, temperature: 0, presence_penalty: 0 };
+
+/** Above this, the machine was swapping during a generation: its speed says nothing about the model. */
+const MAX_SWAP_MB = 10;
 
 const log = (record: Record<string, unknown>) => {
 	if (process.env.AI_EVAL_LOG) appendFileSync(process.env.AI_EVAL_LOG, `${JSON.stringify({ model: MODEL, ...record })}\n`);
@@ -49,8 +52,14 @@ const rewordMessages = (text: string): ChatMessage[] => [
 let views: Record<SemesterKey, View>;
 let close = () => {};
 
+const onlyModel = async () => {
+	const others = await otherModels(URL, MODEL);
+	if (others.length) throw new Error(`Autre modèle en mémoire : ${others.join(', ')}. Décharge-le avant de lancer le banc.`);
+};
+
 describe.skipIf(!MODEL || !URL)(`chat sur les cours avec ${MODEL}`, () => {
 	beforeAll(async () => {
+		await onlyModel();
 		({ views, close } = await sandboxViews());
 		// The reference first: judging the model on outdated facts would be meaningless.
 		const wrong = verifyFacts(views);
@@ -72,7 +81,11 @@ describe.skipIf(!MODEL || !URL)(`chat sur les cours avec ${MODEL}`, () => {
 			if (needed > CONTEXT) throw new Error(`${question.id} : ${needed} tokens possibles pour un contexte de ${CONTEXT}.`);
 		}
 	}, 1_800_000);
-	afterAll(() => close());
+	// Also runs when a test or the checks above fail: the model must not stay in memory.
+	afterAll(async () => {
+		close();
+		await unload(URL, MODEL);
+	}, 60_000);
 
 	const ask = async (part: string, question: Question, run: number, messages: ChatMessage[], source: string, options: Record<string, number>) => {
 		const reply = await streamChat({ url: URL, model: MODEL, messages, options: { ...options, seed: run + 1 } });
@@ -110,9 +123,10 @@ describe.skipIf(!MODEL || !URL)(`chat sur les cours avec ${MODEL}`, () => {
 	});
 
 	it.skipIf(!PARTS.includes('speed'))('vitesse et mémoire', { timeout: 7_200_000 }, async () => {
+		await onlyModel();
 		const folio = process.env.FOLIO_URL?.replace(/\/+$/, '');
 		const pages = folio ? [`${folio}/healthz`, `${folio}/login`] : [];
-		log({ part: 'machine', cpu: cpus()[0]?.model, cores: cpus().length, memoryGb: Math.round(totalmem() / 2 ** 30), platform: platform(), load: loadavg() });
+		log({ part: 'machine', cpu: cpus()[0]?.model, cores: cpus().length, memoryGb: Math.round(totalmem() / 2 ** 30), platform: platform(), load: loadavg(), swap: await swapState() });
 		if (folio) {
 			const atRest = probeLatency(pages);
 			await new Promise((done) => setTimeout(done, 10_000));
@@ -128,25 +142,30 @@ describe.skipIf(!MODEL || !URL)(`chat sur les cours avec ${MODEL}`, () => {
 			for (const state of ['cold', 'new', 'next'] as const) {
 				const conversation = uncached(messagesFor(views.blocus, asked[0]));
 				if (state === 'next') await streamChat({ url: URL, model: MODEL, messages: conversation, options: { ...options, num_predict: 1 } });
+				let swapped = 0;
 				const samples: { ttft: number; rate: number; total: number }[] = [];
 				for (let run = 0; run < RUNS; run++) {
 					if (state === 'cold') await unload(URL, MODEL);
 					const messages = messagesFor(views.blocus, asked[1 + (run % (asked.length - 1))]);
 					if (state === 'next') messages[0] = conversation[0];
+					const swapBefore = await swapState();
 					const probe = startProbe();
 					const latency = folio ? probeLatency(pages) : null;
 					const reply = await streamChat({ url: URL, model: MODEL, messages: state === 'next' ? messages : uncached(messages), options });
 					const [usage, folioLatency, loaded] = [await probe.stop(), await latency?.stop(), await loadedModel(URL, MODEL)];
+					const swapAfter = await swapState();
+					const swapMb = swapBefore && swapAfter ? swapAfter.movedMb - swapBefore.movedMb : null;
+					if (swapMb !== null && swapMb > MAX_SWAP_MB) swapped++;
 					if (device === 'cpu') expect(loaded?.vramMb, 'le modèle devrait être entièrement sur le processeur').toBe(0);
 					// No GPU here: the default is the same measure again.
 					if (device === 'default' && loaded?.vramMb === 0) return;
 					const rate = (reply.replyTokens ?? 0) / ((reply.replyMs ?? NaN) / 1000);
 					samples.push({ ttft: reply.ttftMs ?? NaN, rate, total: reply.totalMs });
-					log({ part: 'speed', device, state, run: run + 1, ...reply, rate, usage: usage ?? 'non mesuré', loaded, folioLatency });
+					log({ part: 'speed', device, state, run: run + 1, ...reply, rate, usage: usage ?? 'non mesuré', loaded, folioLatency, swapBefore, swapAfter, swapMb: swapMb ?? 'non mesuré', valid: swapMb === null ? 'swap inconnu' : swapMb <= MAX_SWAP_MB });
 				}
-				console.log(`[vitesse] ${device} ${state} : premier token ${seconds(median(samples.map((item) => item.ttft)))} (max ${seconds(Math.max(...samples.map((item) => item.ttft)))}), ${median(samples.map((item) => item.rate)).toFixed(1)} tokens/s, réponse complète ${seconds(median(samples.map((item) => item.total)))}`);
+				console.log(`[vitesse] ${device} ${state} : premier token ${seconds(median(samples.map((item) => item.ttft)))} (max ${seconds(Math.max(...samples.map((item) => item.ttft)))}), ${median(samples.map((item) => item.rate)).toFixed(1)} tokens/s, réponse complète ${seconds(median(samples.map((item) => item.total)))}${swapped ? ` ; NON VALABLE : la machine a swappé pendant ${swapped} mesure(s) sur ${RUNS}` : ''}`);
 			}
 		}
-		log({ part: 'machine', load: loadavg() });
+		log({ part: 'machine', load: loadavg(), swap: await swapState() });
 	});
 });

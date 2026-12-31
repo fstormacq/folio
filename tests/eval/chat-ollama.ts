@@ -61,11 +61,18 @@ export async function streamChat({ url, model, messages, options, keepAlive = '1
 	};
 }
 
-export async function loadedModel(url: string, model: string) {
+async function runningModels(url: string) {
 	const response = await fetch(`${url}/api/ps`, { signal: AbortSignal.timeout(10_000) });
 	if (!response.ok) throw new Error(`Ollama /api/ps ${response.status}`);
-	const { models } = (await response.json()) as { models: { name: string; size: number; size_vram: number; context_length?: number }[] };
-	const found = models.find((m) => m.name === (model.includes(':') ? model : `${model}:latest`));
+	return ((await response.json()) as { models: { name: string; size: number; size_vram: number; context_length?: number }[] }).models;
+}
+const fullName = (model: string) => (model.includes(':') ? model : `${model}:latest`);
+
+// Two models at once made a 16 GB machine swap: the bench wants its model to be the only one.
+export const otherModels = async (url: string, model: string) => (await runningModels(url)).map((m) => m.name).filter((name) => name !== fullName(model));
+
+export async function loadedModel(url: string, model: string) {
+	const found = (await runningModels(url)).find((m) => m.name === fullName(model));
 	return found ? { sizeMb: found.size / 2 ** 20, vramMb: found.size_vram / 2 ** 20, contextLength: found.context_length ?? null } : null;
 }
 
@@ -78,6 +85,25 @@ export async function unload(url: string, model: string) {
 	while (await loadedModel(url, model)) {
 		if (Date.now() > deadline) throw new Error(`${model} is still loaded after 30 s`);
 		await sleep(200);
+	}
+}
+
+// Swap in use, and everything moved to or from it since the machine started. Only the second one tells whether it
+// is swapping now: pages swapped out long ago stay there without slowing anything down. Null when unknown.
+export async function swapState() {
+	try {
+		if (process.platform === 'linux') {
+			const [info, stat] = await Promise.all(['/proc/meminfo', '/proc/vmstat'].map((file) => readFile(file, 'utf8')));
+			const kb = (name: string) => Number(info.match(new RegExp(`^${name}:\\s+(\\d+)`, 'm'))![1]);
+			const pages = (name: string) => Number(stat.match(new RegExp(`^${name} (\\d+)`, 'm'))![1]);
+			return { usedMb: (kb('SwapTotal') - kb('SwapFree')) / 1024, movedMb: ((pages('pswpin') + pages('pswpout')) * 4096) / 2 ** 20 };
+		}
+		const [usage, stat] = await Promise.all([promisify(execFile)('sysctl', ['-n', 'vm.swapusage']), promisify(execFile)('vm_stat')]);
+		const pages = (name: string) => Number(stat.stdout.match(new RegExp(`${name}:\\s+(\\d+)`))![1]);
+		const pageSize = Number(stat.stdout.match(/page size of (\d+)/)![1]);
+		return { usedMb: Number(usage.stdout.match(/used = ([\d.]+)M/)![1]), movedMb: ((pages('Swapins') + pages('Swapouts')) * pageSize) / 2 ** 20 };
+	} catch {
+		return null;
 	}
 }
 
