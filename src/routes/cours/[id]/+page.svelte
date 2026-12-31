@@ -7,7 +7,7 @@
 	import ExamPlan from '$lib/components/ExamPlan.svelte';
 	import AiWriting from '$lib/components/AiWriting.svelte';
 	import AiText from '$lib/components/AiText.svelte';
-	import StudyChart from '$lib/components/StudyChart.svelte';
+	import ProgressChart from '$lib/components/ProgressChart.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import CourseForm from '$lib/components/CourseForm.svelte';
 	import ConfirmButton from '$lib/components/ConfirmButton.svelte';
@@ -62,8 +62,6 @@
 		pasted = lines.slice(0, 100);
 		pasteOpen = true;
 	}
-
-	const completions = $derived(chapters.flatMap((chapter) => chapter.studyCompletedOn ? [{ date: chapter.studyCompletedOn, weight: data.weights[chapter.id] ?? 1 }] : []));
 </script>
 
 <svelte:head><title>{course.name} · Folio</title></svelte:head>
@@ -125,9 +123,9 @@
 
 	{#if course.plan.total > 0 && course.plan.daysLeft > 0}
 		<section class="section">
-			<div class="section-header"><h2>Étude</h2><span class="meta">Réel et rythme à tenir</span></div>
+			<div class="section-header"><h2>Progression</h2><span class="meta">Au fil du quadrimestre</span></div>
 			<div class="card card-pad">
-				<StudyChart {completions} total={course.progress.study.totalWeight} start={data.courseSemester.startDate} examDate={course.plan.examDate} today={data.today} />
+				<ProgressChart {chapters} weights={data.weights} progress={course.progress} start={data.courseSemester.startDate} examDate={course.plan.examDate} today={data.today} />
 			</div>
 		</section>
 	{/if}
