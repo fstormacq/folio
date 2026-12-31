@@ -133,7 +133,7 @@ Si le nombre de chapitres prévu dépasse les chapitres saisis, le plan est sign
 - Quadrimestres : création, modification, sélection, archivage/restauration et suppression, avec validation des dates, phase actuelle et progression temporelle. Les dates de pré-blocus sont facultatives; elles forment une paire comprise entre le début du quadrimestre et le début du blocus.
 - Cours : création (y compris en lot), modification, suppression, date/heure d’examen et nombre de chapitres prévu.
 - Chapitres : trois états indépendants (« vu au cours », « notes prêtes », « étudié ») avec dates, actions groupées et ajout en lot.
-- Progression : trois anneaux par cours et synthèse globale. Chaque pourcentage compte le poids (pages × effort) des chapitres terminés parmi les chapitres renseignés (ou le nombre prévu s’il est plus grand) pour cet axe; un état « en cours » ne compte pas comme terminé et un cours vide n’affiche pas de faux 0 %.
+- Progression : trois anneaux par cours et synthèse globale. Chaque pourcentage compte le poids (pages × effort) des chapitres terminés parmi les chapitres renseignés (ou le nombre prévu s’il est plus grand) pour cet axe; un état « en cours » ne compte pas comme terminé et un cours vide n’affiche pas de faux 0 %. Sur la page d’un cours, un graphique montre l’évolution de ces trois pourcentages depuis le début du quadrimestre, avec le rythme d’étude à tenir jusqu’à l’examen.
 - Plan d’étude automatique par cours, calé sur la date d’examen.
 - Migrations SQL versionnées (dont `0004_course_exams.sql`), mise à niveau des données de l’ancien compte propriétaire, SQLite sur volume et tests unitaires/intégration.
 - Aucune donnée fictive hors du bac à sable de développement (`npm run dev`).
