@@ -13,7 +13,7 @@ Mesures du 31 décembre 2026, sur les données fictives du bac à sable. Rien n'
 
 **Recommandation.** Ne pas développer le chat libre avec ces modèles. Si le besoin existe, proposer quelques questions prédéfinies, dont la réponse est écrite par les règles et affichée telle quelle. La décision revient à Florian.
 
-**Modèle conseillé pour les fonctions actuelles.** `granite4.2:3b` fait nettement moins d'erreurs que `qwen3.5:4b-q4_K_M` et que `qwen3.5:2b-q4_K_M`, le modèle par défaut, sur les messages de cours et de session. Il est environ deux fois plus lent que le modèle par défaut. Le changer dans l'application reste à décider.
+**Modèle conseillé pour les fonctions actuelles.** `granite4.2:3b` fait nettement moins d'erreurs que `qwen3.5:4b-q4_K_M` et que `qwen3.5:2b-q4_K_M` sur les messages de cours et de session. Il est environ deux fois plus lent que ce dernier, qu'il remplace comme modèle par défaut de Folio depuis ces mesures.
 
 ## Seuils de l'issue
 
@@ -44,7 +44,7 @@ Le tableau suit l'ordre des réponses fausses au chat libre. Une réponse fausse
 
 Un écart de deux ou trois réponses ne départage pas deux modèles. Les trois premiers sont donc à égalité sur les erreurs du chat. Ils se distinguent par les omissions, puisque `qwen3.5:4b-q4_K_M` donne 22 réponses sans erreur ni omission sur 33, contre 16 pour `gemma4:e2b-it-qat` et 11 pour `gemma3:4b`.
 
-`qwen3.5:2b-q4_K_M`, le modèle par défaut de Folio, a le plus de réponses fausses aux deux épreuves. L'écart est significatif au chat libre (test exact de Fisher, seuil de 5 %, essais supposés indépendants). En reformulation, il l'est face à `granite4.2:3b`, `qwen3.5:4b-q4_K_M`, `qwen3:4b-instruct` et `granite4:tiny-h`, mais pas face aux quatre autres.
+`qwen3.5:2b-q4_K_M`, le modèle par défaut de Folio au moment des mesures, a le plus de réponses fausses aux deux épreuves. L'écart est significatif au chat libre (test exact de Fisher, seuil de 5 %, essais supposés indépendants). En reformulation, il l'est face à `granite4.2:3b`, `qwen3.5:4b-q4_K_M`, `qwen3:4b-instruct` et `granite4:tiny-h`, mais pas face aux quatre autres.
 
 Folio rejette les textes qui vouvoient. Or `lfm3:1.7b-q4_K_M` vouvoie dans 10 reformulations sur 27, `granite4.2:3b` dans 4, `gemma3:4b` dans 2 et `granite4:tiny-h` dans 1. Les autres modèles ne le font pas dans cette épreuve.
 
@@ -77,7 +77,7 @@ L'évaluation existante (`ai-scenarios.test.ts`) a été lancée avec cinq essai
 | `qwen3.5:4b-q4_K_M` | 1 | 67 | 13 |
 | `qwen3.5:2b-q4_K_M` | 2 | 28 | 9 |
 
-Les contrôles automatiques ne cherchent pas les erreurs factuelles. Claude a donc lu les textes mélangés, sans le nom du modèle. Les textes du modèle par défaut n'ont été lus que pour les deux premiers essais. L'écart entre `granite4.2:3b` et chacun des deux autres est significatif (test exact de Fisher, essais supposés indépendants).
+Les contrôles automatiques ne cherchent pas les erreurs factuelles. Claude a donc lu les textes mélangés, sans le nom du modèle. Les textes de `qwen3.5:2b-q4_K_M` n'ont été lus que pour les deux premiers essais. L'écart entre `granite4.2:3b` et chacun des deux autres est significatif (test exact de Fisher, essais supposés indépendants).
 
 - **`qwen3.5:4b-q4_K_M`** annonce que les examens sont réussis dans les cinq essais où les résultats sont encore attendus, avec deux fois une note inventée de 10/20. Il écrit aussi « Tu as réussi » pour un examen à 8/20 dans trois essais sur cinq.
 - **`qwen3.5:2b-q4_K_M`** parle d'un « bon score de 8/20 » et se trompe dans le nombre de chapitres étudiés ou restants.

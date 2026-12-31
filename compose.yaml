@@ -11,7 +11,7 @@ services:
       ADDRESS_HEADER: ${ADDRESS_HEADER:-}
       APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Brussels}
       OLLAMA_URL: ${OLLAMA_URL-http://ollama:11434}
-      AI_MODEL: ${AI_MODEL:-qwen3.5:2b-q4_K_M}
+      AI_MODEL: ${AI_MODEL:-granite4.2:3b-q4_K_M}
     volumes:
       - app-data:/data
     depends_on:

@@ -19,7 +19,7 @@ const env = {
 	DATABASE_PATH: databasePath,
 	FOLIO_SANDBOX: '1',
 	OLLAMA_URL: process.env.OLLAMA_URL || 'http://localhost:11434',
-	AI_MODEL: process.env.AI_MODEL || 'qwen3.5:2b-q4_K_M'
+	AI_MODEL: process.env.AI_MODEL || 'granite4.2:3b-q4_K_M'
 };
 
 if (args.includes('--reset')) for (const suffix of ['', '-wal', '-shm']) rmSync(databasePath + suffix, { force: true });
