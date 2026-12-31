@@ -11,6 +11,8 @@ type Options = {
 	/** Show the server's success message as a toast (default true). */
 	announce?: boolean;
 	onSuccess?: (result: ActionResult) => void;
+	/** Shows the error in place of the toast, which an open sheet covers. */
+	onError?: (message: string) => void;
 };
 
 function errorOf(result: ActionResult) {
@@ -27,7 +29,8 @@ export function submit(options: Options = {}): SubmitFunction {
 			const error = errorOf(result);
 			if (error) {
 				if (typeof rollback === 'function') rollback();
-				toast(error, { tone: 'error' });
+				if (options.onError) options.onError(error);
+				else toast(error, { tone: 'error' });
 				await update({ reset: false });
 				return;
 			}
