@@ -59,7 +59,7 @@
 
 <input type="hidden" {name} {value} />
 <Popover.Root bind:open>
-	<div class="date-field" class:invalid class:empty={!selected}>
+	<div class="date-field" class:invalid class:empty={!selected} class:clearable={selected && !required}>
 		<Popover.Trigger {id} class="date-trigger" aria-invalid={invalid || undefined} aria-label={selected ? `Date : ${display}. Modifier` : placeholder}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
 			<span class="text">{selected ? display : placeholder}</span>
@@ -138,8 +138,10 @@
 </Popover.Root>
 
 <style>
-	.date-field { position: relative; display: flex; align-items: center; }
-	.date-field :global(.date-trigger) { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 34px 0 11px; border: 1px solid transparent; border-radius: 9px; color: var(--text); background: var(--fill); font-size: 15px; text-align: left; transition: background var(--duration-fast) ease, border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease; }
+	/* Shrinks with its container (the text is cut) instead of overflowing it. */
+	.date-field { position: relative; display: flex; align-items: center; min-width: 0; }
+	.date-field :global(.date-trigger) { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 11px; border: 1px solid transparent; border-radius: 9px; color: var(--text); background: var(--fill); font-size: 15px; text-align: left; transition: background var(--duration-fast) ease, border-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease; }
+	.clearable :global(.date-trigger) { padding-right: 34px; }
 	.date-field :global(.date-trigger:hover) { background: var(--fill-strong); }
 	.date-field :global(.date-trigger:focus-visible), .date-field :global(.date-trigger[data-state="open"]) { border-color: var(--focus); outline: none; background: var(--surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 22%, transparent); }
 	.date-field.invalid :global(.date-trigger) { border-color: var(--danger); }

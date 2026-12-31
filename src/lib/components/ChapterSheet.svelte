@@ -147,7 +147,7 @@
 	.complete { margin-bottom: 18px; }
 	.complete svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 	.progress-form { display: grid; gap: 14px; }
-	.axis { --c: var(--ring-seen); margin: 0; padding: 14px; border: 0; border-radius: var(--radius-m); background: var(--surface-secondary); }
+	.axis { --c: var(--ring-seen); min-width: 0; margin: 0; padding: 14px; border: 0; border-radius: var(--radius-m); background: var(--surface-secondary); }
 	.axis.notes { --c: var(--ring-notes); }
 	.axis.study { --c: var(--ring-study); }
 	legend { display: flex; align-items: center; gap: 8px; float: left; width: 100%; margin-bottom: 10px; padding: 0; font-weight: 640; }
@@ -158,6 +158,9 @@
 	.segmented label:has(input:focus-visible) { outline: 3px solid var(--focus); }
 	.segmented input { position: absolute; opacity: 0; pointer-events: none; }
 	.dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+	/* With a mouse, DateInput writes the date in full: wide enough for the longest one, stacked when two do not fit. */
+	@media (pointer: fine) { .dates { grid-template-columns: repeat(2, minmax(max-content, 1fr)); column-gap: 6px; } }
+	@media (pointer: fine) and (max-width: 560px) { .dates { grid-template-columns: minmax(0, 1fr); } }
 	.weight { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 	.edit-actions { display: flex; justify-content: flex-end; }
 	.delete { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--separator); }
